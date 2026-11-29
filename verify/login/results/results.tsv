@@ -1,0 +1,90 @@
+18:16:47	O1	PASS	起動のログの customer entrance の origin が顧客の入口（True、待ち受け [::]:8447,[::]:8446）
+18:16:47	O2	PASS	起動のログの password hash（m=65536,t=3,p=4、113 ms、level INFO）
+18:16:47	O3	PASS	cloudflared が Cloudflare に接続する（Registered tunnel connection 4 本）
+18:34:25	H1	PASS	ログインしていない運用の入口の要求は Access のログインへ送られる（302 https://<チーム>.cloudflareaccess.com/…)
+18:34:25	H6	PASS	顧客の入口には Access が付かず、aka-ossbss のログインの画面へ送られる（303 /login）
+18:34:25	H7	FAIL	顧客の入口のログインの画面は誰でも開ける（502）
+18:34:27	H8	PASS	顧客の入口は OSSBSS_LOGIN_ORIGIN のホスト名の要求だけを受ける（別のホスト名 421、そのホスト名 200。compose のネットワークの中から）
+18:34:28	H9	PASS	運用の入口の口は Access の JWT がなければ断る（compose のネットワークの中から 401）
+18:35:10	H1	PASS	ログインしていない運用の入口の要求は Access のログインへ送られる（302 https://<チーム>.cloudflareaccess.com/…)
+18:35:11	H6	PASS	顧客の入口には Access が付かず、aka-ossbss のログインの画面へ送られる（303 /login）
+18:35:11	H7	PASS	顧客の入口のログインの画面は誰でも開ける（200）
+18:35:12	H8	PASS	顧客の入口は OSSBSS_LOGIN_ORIGIN のホスト名の要求だけを受ける（別のホスト名 421、そのホスト名 200。compose のネットワークの中から）
+18:35:13	H9	PASS	運用の入口の口は Access の JWT がなければ断る（compose のネットワークの中から 401）
+18:35:23	G1	PASS	別の出どころからのフォームの POST は断る（403）
+18:35:23	G2	PASS	ログインの画面の守りのヘッダー（cache-control content-security-policy referrer-policy x-content-type-options 。CSP は frame-ancestors 'none'・form-action 'self' を含み、no-store）
+18:35:23	G3	PASS	使えない招待のリンクは同じ文で断る（1）
+18:35:24	G4	FAIL	要求に Cf-Connecting-IP などを書いても、記録の接続元は手元の回線のアドレスのまま（応答 403、記録 ）
+18:35:24	C1	PASS	ログインの口に 10 秒で 40 回送ると Cloudflare が 429 でブロックする（     17 200      20 429       3 502 ）
+18:35:39	C2	PASS	ブロックの時間が過ぎると開ける（15 秒後 200）
+18:35:40	C3	INFO	ルールの外のパス（/static/app.css）に同じ数を送ったとき（     40 200 ）
+18:37:22	G1	FAIL	別の出どころからのフォームの POST は断る（502）
+18:37:22	G2	PASS	ログインの画面の守りのヘッダー（cache-control content-security-policy referrer-policy x-content-type-options 。CSP は frame-ancestors 'none'・form-action 'self' を含み、no-store）
+18:37:22	G3	PASS	使えない招待のリンクは同じ文で断る（1）
+18:37:23	G4	PASS	要求に Cf-Connecting-IP を書くと Cloudflare が断る（403 error code: 1000）
+18:37:23	G5	FAIL	X-Forwarded-For などを書いても、記録の接続元は手元の回線のアドレスのまま（応答 401、記録 <手元の回線の /64>）
+18:37:48	G1	PASS	別の出どころからのフォームの POST は断る（403）
+18:37:48	G2	FAIL	ログインの画面の守りのヘッダー（cache-control referrer-policy x-frame-options 。CSP は frame-ancestors 'none'・form-action 'self' を含み、no-store）
+18:37:48	G3	PASS	使えない招待のリンクは同じ文で断る（1）
+18:37:48	G4	PASS	要求に Cf-Connecting-IP を書くと Cloudflare が断る（403 error code: 1000）
+18:37:49	G5	PASS	X-Forwarded-For などを書いても、記録の接続元は手元の回線のアドレスのまま（応答 401、記録 手元の回線）
+19:32:35	A0	INFO	Enter your code / Check your email — including spam — for the verification code. / A code has been emailed to <システム管理者>. It expires in 10 minutes. / Code / Didn't get the code? Resend
+19:33:00	A1	PASS	運用の入口に Access でログインできる（/）
+19:33:07	H2	PASS	運用の入口はシステム管理者で開ける（200）
+19:33:07	H3	PASS	運用の入口にはログインの画面がない（/login は 404）
+19:33:07	S0	INFO	テナント lg-t1 を作った（200）
+19:33:07	S1	PASS	招待のリンクは顧客の入口の origin で始まる（a=https://<顧客のホスト名>、b=https://<顧客のホスト名>、r=https://<顧客のホスト名>）
+19:33:31	E1	PASS	招待の確認の画面に利用者が出る（/invite?t=…）
+19:33:31	E2	PASS	パスワード＋確認コードで登録できる（QR 1、/login?enrolled=1、メールアドレスが入った状態: true）
+19:33:31	K2	PASS	途中の状態のクッキー __Host-ossbss_flow（Secure=true HttpOnly=true SameSite=Strict Path=/ Domain=<顧客のホスト名>）
+19:33:31	E3	PASS	改めてパスワード＋次の確認コードでログインできる（/）
+19:33:31	K1	PASS	セッションのクッキー __Host-ossbss_session（Secure=true HttpOnly=true SameSite=Lax Path=/ Domain=<顧客のホスト名>、招待のセッションと値が違う）
+19:33:31	K3	PASS	顧客の入口のクッキーは運用の入口のホスト名に送られない（なし）
+19:33:37	P1	PASS	パスキーで登録できる（/login?enrolled=passkey、認証器のパスキー 1）
+19:33:37	P2	PASS	パスキーの結び付き先は顧客の入口のホスト名（rpId=<顧客のホスト名>、ホスト名と同じ: true、利用者名なしで使える形: true）
+19:33:37	P3	PASS	パスキーでログインできる（メールアドレスもパスワードも入れずに。/）
+19:33:37	P4	PASS	別のホスト名（<チーム>.cloudflareaccess.com）の画面からは使えない（SecurityError）
+19:33:39	U1	INFO	ログアウトした（/login?out=1）
+19:33:52	L1	PASS	パスワードを 5 回誤ると利用者が締め出される（応答 {'401': 5}、締め出し 1）
+19:33:54	L2	PASS	締め出しの間は、正しいパスワードでも入れない（メールアドレス、パスワード、確認コードのいずれかが正しくありません。続けて間違えると、しばらくログインできなくなります。 ）
+19:33:57	L3	PASS	システム管理者がアカウントの詳細から解除できる（ボタン True、応答 200、解除の記録 1）
+19:34:01	L4	PASS	解除すると、正しいパスワードと確認コードで入れる（ログインできた）
+19:34:03	U1	INFO	ログアウトした（/login?out=1）
+19:34:05	U1	INFO	ログアウトした（/login?out=1）
+19:34:38	L5	PASS	同じ接続元から 30 回誤ると接続元が締め出される（応答 {'401': 30}）
+19:34:38	R2	PASS	締め出しの接続元は手元の回線の公開のアドレス（Cf-Connecting-IP。IPv6 は /64。手元の回線）
+19:34:40	L6	PASS	接続元の締め出しの間は、正しいパスワードでも入れない（メールアドレス、パスワード、確認コードのいずれかが正しくありません。続けて間違えると、しばらくログインできなくなります。 ）
+19:34:42	L7	PASS	接続元の締め出しの間も、パスキーでは入れる（ログインできた）
+19:34:44	L8	PASS	システム管理者のアカウントの一覧に締め出し中の接続元が出て、解除できる（一覧 ['<手元の回線の /64>']、応答 303）
+19:34:47	L9	PASS	解除すると、パスワードと確認コードで入れる（ログインできた）
+19:34:49	E4	PASS	運用担当に変わった利用者の顧客の入口のセッションは使えない（/login?expired=1&next=%2Fme）
+19:34:51	E5	PASS	そのときセッションは DB から消える（残り 0）
+19:34:53	H4	PASS	運用の入口はテナントの利用者を 403 で断り、顧客の入口へ案内する（403）
+19:34:55	H5	PASS	役割を戻すと運用の入口に入れる（200）
+19:35:01	M0	PASS	A がログインする（ログインできた）
+19:35:32	M1	PASS	ヘッダーのメールアドレスから自分の画面を開ける（/me、Cache-Control: no-store）
+19:35:32	M2	PASS	10 分を過ぎるとパスワードの変更の前に再確認へ送られ（/me/reauth?next=%2Fme%2Fpassword）、済むと元の画面へ戻り（/me/password）、トークンが替わる（true）
+19:35:32	M3	PASS	パスワードを変えられる（/me?done=password）
+19:35:32	M4	PASS	再確認の前のトークンは使えない（303 /login?expired=1&next=%2Fme）
+19:36:01	M5	PASS	別の端末（別のブラウザー）からもログインする（ログインできた）
+19:36:04	M6	PASS	自分の画面でほかの端末のセッションを全部終えられる（終える前のほかのセッション 1、/me?done=sessions）
+19:36:05	M7	PASS	終えられた端末は、次の画面でログインの画面へ送られる（/login?expired=1&next=%2Fme）
+19:36:09	R1	FAIL	試行の表・監査ログ・セッション・アクセスログの接続元は手元の回線の公開のアドレス（試行 手元の回線、監査 手元の回線、セッション 手元の回線、アクセス 172.18.0.5,<手元の回線>）
+19:36:09	O4	PASS	監査ログに顧客の入口の操作が残る（credential.passkey.add credential.password.change credential.password.set invite.create invite.use login.lock login.logout login.success login.unlock session.revoke 。足りない: なし、パスキーのログインの記録あり 1）
+19:36:13	O5	PASS	パスワード・確認コードの秘密の値・招待とセッションのトークンが、aka-ossbss・cloudflared・PostgreSQL のログと監査ログ（ファイルと DB）に出ない（調べた値 パスワード 2、確認コードの秘密の値 1、招待のトークン 3、セッションのトークン 2。見つからない。対照のメールアドレスは 84 回出る）
+19:36:35	H1	PASS	ログインしていない運用の入口の要求は Access のログインへ送られる（302 https://<チーム>.cloudflareaccess.com/…)
+19:36:35	H6	PASS	顧客の入口には Access が付かず、aka-ossbss のログインの画面へ送られる（303 /login）
+19:36:35	H7	PASS	顧客の入口のログインの画面は誰でも開ける（200）
+19:36:37	H8	PASS	顧客の入口は OSSBSS_LOGIN_ORIGIN のホスト名の要求だけを受ける（別のホスト名 421、そのホスト名 200。compose のネットワークの中から）
+19:36:38	H9	PASS	運用の入口の口は Access の JWT がなければ断る（compose のネットワークの中から 401）
+19:36:38	G1	PASS	別の出どころからのフォームの POST は断る（403）
+19:36:38	G2	PASS	ログインの画面の守りのヘッダー（cache-control content-security-policy referrer-policy x-content-type-options 。CSP は frame-ancestors 'none'・form-action 'self' を含み、no-store）
+19:36:38	G3	PASS	使えない招待のリンクは同じ文で断る（1）
+19:36:38	G4	PASS	要求に Cf-Connecting-IP を書くと Cloudflare が断る（403 error code: 1000）
+19:36:39	G5	PASS	X-Forwarded-For などを書いても、記録の接続元は手元の回線のアドレスのまま（応答 401、記録 手元の回線）
+19:36:40	C1	PASS	ログインの口に 10 秒で 40 回送ると Cloudflare が 429 でブロックする（     15 200      25 429 ）
+19:36:55	C2	PASS	ブロックの時間が過ぎると開ける（15 秒後 200）
+19:36:56	C3	INFO	ルールの外のパス（/static/app.css）に同じ数を送ったとき（     40 200 ）
+19:36:59	R1	PASS	試行の表・監査ログ・セッション・アクセスログの接続元は手元の回線の公開のアドレス（試行 手元の回線、監査 手元の回線、セッション 手元の回線、アクセス 手元の回線。compose のネットワークの中から直接送った分 172.18.0.5 は除く）
+19:37:07	O4	PASS	監査ログに顧客の入口の操作が残る（credential.passkey.add credential.password.change credential.password.set invite.create invite.use login.lock login.logout login.success login.unlock session.revoke 。足りない: なし、パスキーのログインの記録あり 1）
+19:37:10	O5	PASS	パスワード・確認コードの秘密の値・招待とセッションのトークンが、aka-ossbss・cloudflared・PostgreSQL のログと監査ログ（ファイルと DB）に出ない（調べた値 パスワード 2、確認コードの秘密の値 1、招待のトークン 3、セッションのトークン 2。見つからない。対照のメールアドレスは 84 回出る）
