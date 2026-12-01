@@ -217,9 +217,10 @@ v1.1.0 で変わったのは aka-ossbss だけ（ほかのノードは v1.0.0 �
 
 1. 上げる前に、本番の DB の写しで移行と画面を確かめられる（`verify/upgrade/`。2026-12-01 に v1.0.0 の VPS で確かめた）。
 2. aka-ossbss の運用ガイド 12 章（更新）の 1・2（DB のバックアップ、ジョブと締めが動いていないこと）。夜の処理（2:30〜6:00）は避ける。
-3. タグの束の `images/mgmt.tar.gz` を管理面で `docker load` し、`/opt/aka-ossbss` を `src/aka-ossbss.tar` で置き直す（§6）。`.env` は変えなくてよい（足した設定はどれも既定の値がある）。
+3. タグの束の `images/mgmt.tar.gz` から aka-ossbss のイメージ（`aka-ossbss-aka-ossbss:latest`）だけを取り出して管理面で `docker load` する（手元の別の dockerd、例えば `docker:<版>-dind` のコンテナの中で束を読み込み、`docker save aka-ossbss-aka-ossbss:latest` する。ID が束の `images.txt` と同じになる）。読み込む前に、今のイメージに戻すためのタグを付けておく（例 `docker tag <今の ID> aka-ossbss-aka-ossbss:v1.0.0-03a4419`）。`/opt/aka-ossbss` を `src/aka-ossbss.tar` で置き直す（§6）。`.env` は変えなくてよい（足した設定はどれも既定の値がある）。
 4. `cd /opt/aka-ossbss && docker compose up -d --no-build aka-ossbss`。起動のときに移行 0008〜0010 が流れる。healthy、起動のログの版、`check-downstream`（aka-provisioner）、公開のホスト名の 302 を確かめる。
-- 束の mgmt を読み込むと、aka-provisioner と radsec-ca のイメージも同じコミットから作り直したものに替わる（中身は同じ）。作り直すのは aka-ossbss だけでよい（ほかが後の再起動などで作り直されても害はない）。
+- 束の mgmt をそのまま読み込むと、aka-provisioner と radsec-ca のタグも同じコミットから作り直したイメージに付け替わり、次にノードを再起動したときに `aka-compose-up.service` が 2 つを作り直す（中身は同じなので害はないが、触らないほうがよい）。そのため aka-ossbss のイメージだけを読み込む。
+- 2026-12-01 に VPS で行い、作り直しは 8 秒、外形監視は途切れなかった（概要 §18.15）。
 - v1.0.0 に戻すときは、上げる前のバックアップから DB も戻す（移行した DB では v1.0.0 は起動しない。aka-ossbss の運用ガイド 11・12 章）。
 
 ## 9. 監視
