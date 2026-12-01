@@ -1,6 +1,6 @@
 # 配置の手順書（VPS）
 
-- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
+- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。v1.2.0（2026-12）で、§8.6 を aka-ossbss だけが変わる版に上げる形にした。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
 - 位置づけ: MVP セットのノードを VPS に置く手順の正本。各ノードの中の導入は各ノードの運用ガイドに従い、本書は VPS とノードの間（ホスト、WireGuard、nftables、Docker、イメージ、監視、ログとバックアップの取得）を受け持つ。決めたことは要件と構成の概要（以下「概要」）§18.11 の S5-1〜S5-17 と、5-1 の確認事項 D1〜D16（概要 §18.11 の後の記録）。
 - ユーザー（事業者の契約者）の作業は [deployment-console.md](deployment-console.md) に分けた。
 - 部品は `deploy/`（[deploy/README.md](../deploy/README.md)）。本物の値（公開のアドレス、ドメイン、WireGuard の公開鍵）は手元の `inventory.env` に書き、リポジトリに入れない。
@@ -211,17 +211,17 @@ ssh aka-data 'gunzip | docker load' < "$WORK/images/data.tar.gz"
 
 DNS のレコード（エッジの名前の A レコードと、スロットの名前の CNAME。aka-ossbss の運用ガイド 14.5）はユーザーが登録する（[deployment-console.md](deployment-console.md) §4）。
 
-### 8.6 v1.0.0 から v1.1.0 に上げる
+### 8.6 aka-ossbss だけが変わる版に上げる（v1.0.0 から v1.1.0、v1.1.0 から v1.2.0）
 
-v1.1.0 で変わったのは aka-ossbss だけ（ほかのノードは v1.0.0 と同じコミット）。管理面の aka-ossbss だけを入れ替え、データ面・エッジ・監視ノードには触れない（エッジに束を読み込むと radsecproxy のイメージの ID が変わり、全テナントが「古い」になって §8.4 の反映し直しが要るため）。
+v1.1.0・v1.2.0 で変わったのは aka-ossbss だけ（ほかのノードは v1.0.0 と同じコミット）。管理面の aka-ossbss だけを入れ替え、データ面・エッジ・監視ノードには触れない（エッジに束を読み込むと radsecproxy のイメージの ID が変わり、全テナントが「古い」になって §8.4 の反映し直しが要るため）。
 
-1. 上げる前に、本番の DB の写しで移行と画面を確かめられる（`verify/upgrade/`。2026-12-01 に v1.0.0 の VPS で確かめた）。
+1. 上げる前に、本番の DB の写しで移行と画面を確かめられる（`verify/upgrade/`。2026-12-01 に v1.0.0 の VPS で v1.1.0 を、v1.1.0 の VPS で v1.2.0 を確かめた）。
 2. aka-ossbss の運用ガイド 12 章（更新）の 1・2（DB のバックアップ、ジョブと締めが動いていないこと）。夜の処理（2:30〜6:00）は避ける。
-3. タグの束の `images/mgmt.tar.gz` から aka-ossbss のイメージ（`aka-ossbss-aka-ossbss:latest`）だけを取り出して管理面で `docker load` する（手元の別の dockerd、例えば `docker:<版>-dind` のコンテナの中で束を読み込み、`docker save aka-ossbss-aka-ossbss:latest` する。ID が束の `images.txt` と同じになる）。読み込む前に、今のイメージに戻すためのタグを付けておく（例 `docker tag <今の ID> aka-ossbss-aka-ossbss:v1.0.0-03a4419`）。`/opt/aka-ossbss` を `src/aka-ossbss.tar` で置き直す（§6）。`.env` は変えなくてよい（足した設定はどれも既定の値がある）。
-4. `cd /opt/aka-ossbss && docker compose up -d --no-build aka-ossbss`。起動のときに移行 0008〜0010 が流れる。healthy、起動のログの版、`check-downstream`（aka-provisioner）、公開のホスト名の 302 を確かめる。
+3. タグの束の `images/mgmt.tar.gz` から aka-ossbss のイメージ（`aka-ossbss-aka-ossbss:latest`）だけを取り出して管理面で `docker load` する（手元の別の dockerd、例えば `docker:<版>-dind` のコンテナの中で束を読み込み、`docker save aka-ossbss-aka-ossbss:latest` する。ID が束の `images.txt` と同じになる）。読み込む前に、今のイメージに戻すためのタグを付けておく（例 `docker tag <今の ID> aka-ossbss-aka-ossbss:v1.1.0-f1e0985`）。`/opt/aka-ossbss` を `src/aka-ossbss.tar` で置き直す（§6）。`.env` は変えなくてよい（足した設定はどれも既定の値がある）。
+4. `cd /opt/aka-ossbss && docker compose up -d --no-build aka-ossbss`。起動のときに移行が流れる（v1.1.0 は 0008〜0010、v1.2.0 は 0011）。healthy、起動のログの版、`check-downstream`（aka-provisioner）、公開のホスト名の 302 を確かめる。
 - 束の mgmt をそのまま読み込むと、aka-provisioner と radsec-ca のタグも同じコミットから作り直したイメージに付け替わり、次にノードを再起動したときに `aka-compose-up.service` が 2 つを作り直す（中身は同じなので害はないが、触らないほうがよい）。そのため aka-ossbss のイメージだけを読み込む。
-- 2026-12-01 に VPS で行い、作り直しは 8 秒、外形監視は途切れなかった（概要 §18.15）。
-- v1.0.0 に戻すときは、上げる前のバックアップから DB も戻す（移行した DB では v1.0.0 は起動しない。aka-ossbss の運用ガイド 11・12 章）。
+- v1.1.0 は 2026-12-01 に VPS で行い、作り直しは 8 秒、外形監視は途切れなかった（概要 §18.15）。
+- 前の版に戻すときは、上げる前のバックアップから DB も戻す（移行した DB では前の版は起動しない。aka-ossbss の運用ガイド 11・12 章）。
 
 ## 9. 監視
 
