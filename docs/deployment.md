@@ -1,6 +1,6 @@
 # 配置の手順書（VPS）
 
-- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
+- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
 - 位置づけ: MVP セットのノードを VPS に置く手順の正本。各ノードの中の導入は各ノードの運用ガイドに従い、本書は VPS とノードの間（ホスト、WireGuard、nftables、Docker、イメージ、監視、ログとバックアップの取得）を受け持つ。決めたことは要件と構成の概要（以下「概要」）§18.11 の S5-1〜S5-17 と、5-1 の確認事項 D1〜D16（概要 §18.11 の後の記録）。
 - ユーザー（事業者の契約者）の作業は [deployment-console.md](deployment-console.md) に分けた。
 - 部品は `deploy/`（[deploy/README.md](../deploy/README.md)）。本物の値（公開のアドレス、ドメイン、WireGuard の公開鍵）は手元の `inventory.env` に書き、リポジトリに入れない。
@@ -183,7 +183,7 @@ ssh aka-data 'gunzip | docker load' < "$WORK/images/data.tar.gz"
 ### 8.2 管理面（aka-provisioner → aka-ossbss → radsec-ca）
 
 - aka-provisioner: 運用ガイド 2〜3 章。登録簿 `downstreams/downstreams.json` の url はデータ面とエッジの `wg-svc` のアドレス（`env-hints.txt`）。`PROVISIONER_PUBLISH` はループバックのまま。
-- aka-ossbss: 運用ガイド 2〜3 章。cloudflared も起動する（Tunnel のトークンは前の段階から使っている `ossbss-dev` のもの。S5-4）。
+- aka-ossbss: 運用ガイド 2〜3 章。cloudflared も起動する（Tunnel のトークンは前の段階から使っている `ossbss-dev` のもの。S5-4）。顧客の入口（v1.1.0。aka-ossbss の運用ガイド 15 章）は本番のドメインを決めるまで開かない（`.env` に `OSSBSS_LOGIN_ORIGIN` を書かない。テナントの利用者も運用の入口から Access で入る）。開くときは、顧客用の公開ホスト名（Access のアプリを付けない）とレート制限のルール、Access のポリシーからテナントの利用者を外すことを、運用ガイド 2.1・15.1 のとおりに行う。
 - radsec-ca: 運用ガイド 2 章と 3 章（管理モード、`compose.managed.yaml`）。`CA_BIND_ADDR` は管理面の `wg-svc` のアドレス（CRL の配布の口 8449）。**cloudflared は起動しない**（D10）。`docker compose up -d --no-build radsec-ca` のように、サービスの名前を指定して起動する。画面は要るときに SSH のポート転送で開く。
 - データ面の aka-radius で、エッジの `wg-svc` のアドレスを RADIUS クライアントとして刻印を信頼する印をつけて登録する（aka-radius の運用ガイド 4 章。エッジごと）。
 
@@ -210,6 +210,17 @@ ssh aka-data 'gunzip | docker load' < "$WORK/images/data.tar.gz"
 ### 8.5 テナントを置くとき
 
 DNS のレコード（エッジの名前の A レコードと、スロットの名前の CNAME。aka-ossbss の運用ガイド 14.5）はユーザーが登録する（[deployment-console.md](deployment-console.md) §4）。
+
+### 8.6 v1.0.0 から v1.1.0 に上げる
+
+v1.1.0 で変わったのは aka-ossbss だけ（ほかのノードは v1.0.0 と同じコミット）。管理面の aka-ossbss だけを入れ替え、データ面・エッジ・監視ノードには触れない（エッジに束を読み込むと radsecproxy のイメージの ID が変わり、全テナントが「古い」になって §8.4 の反映し直しが要るため）。
+
+1. 上げる前に、本番の DB の写しで移行と画面を確かめられる（`verify/upgrade/`。2026-12-01 に v1.0.0 の VPS で確かめた）。
+2. aka-ossbss の運用ガイド 12 章（更新）の 1・2（DB のバックアップ、ジョブと締めが動いていないこと）。夜の処理（2:30〜6:00）は避ける。
+3. タグの束の `images/mgmt.tar.gz` を管理面で `docker load` し、`/opt/aka-ossbss` を `src/aka-ossbss.tar` で置き直す（§6）。`.env` は変えなくてよい（足した設定はどれも既定の値がある）。
+4. `cd /opt/aka-ossbss && docker compose up -d --no-build aka-ossbss`。起動のときに移行 0008〜0010 が流れる。healthy、起動のログの版、`check-downstream`（aka-provisioner）、公開のホスト名の 302 を確かめる。
+- 束の mgmt を読み込むと、aka-provisioner と radsec-ca のイメージも同じコミットから作り直したものに替わる（中身は同じ）。作り直すのは aka-ossbss だけでよい（ほかが後の再起動などで作り直されても害はない）。
+- v1.0.0 に戻すときは、上げる前のバックアップから DB も戻す（移行した DB では v1.0.0 は起動しない。aka-ossbss の運用ガイド 11・12 章）。
 
 ## 9. 監視
 
@@ -330,7 +341,7 @@ cd ~/aka-work/ops-pc && docker compose up -d --build && docker compose logs ops-
 | 秘密の値 | 置き場所 | 作り方 | 毎日のバックアップ | 別の保管（段階 5） | 失ったとき |
 |---|---|---|---|---|---|
 | aka-vecgen の KEK | データ面 `/opt/aka-vecgen/secrets/kek` | 運用ガイド 2 章 | 入れない | ops-pc の `state/` の外、手元で暗号化して保管 | 全加入者の鍵を登録し直す |
-| aka-ossbss の KEK（一括投入の待ちのファイル） | 管理面 `/opt/aka-ossbss/secrets/kek` | 同 | 入れない | 同 | 待ちのジョブだけが消える |
+| aka-ossbss の KEK（一括投入の待ちのファイル、v1.1.0 から利用者の確認コードの秘密の値） | 管理面 `/opt/aka-ossbss/secrets/kek` | 同 | 入れない | 同 | 待ちのジョブが消える。顧客の入口を開いていれば、パスワード＋確認コードだけの利用者は招待のやり直し（aka-ossbss の運用ガイド 6.4） |
 | radsec-ca の KEK | 管理面 `/opt/radsec-ca/secrets/kek` | 同 | 入れない | 同 | 全 CA を作り直す（全 AP の証明書の出し直し） |
 | Cloudflare Tunnel のトークン | 管理面 `/opt/aka-ossbss/secrets/tunnel-token` | Cloudflare のダッシュボード | 入れない | Cloudflare から取り直せる | 取り直す |
 | 管理用 mTLS の鍵（aka-provisioner・aka-ossbss のクライアント証明書、各ノードのサーバー証明書） | 各ノード（`downstreams/`、`certs/`、各 DB と Valkey） | 各運用ガイド | 入る | — | 作り直してピンと登録簿を入れ替える |
