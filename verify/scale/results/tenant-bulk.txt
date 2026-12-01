@@ -1,0 +1,42 @@
+# v1.2.0 のテナント全員の一括変更を、VPS（KAGOYA CLOUD VPS。管理面・データ面とも 4 コア・4 GB）の規模の試験のデータで流した（2026-12-01 21:37〜21:46 JST。確認事項 UV4〜UV6）
+# 対象: テナント sc0001（ID 10151）の加入者 2 万人（両側とも使用中）。画面の要求は drive.sh の tb-req（Cloudflare Access 越し）、ジョブの記録は bulk_jobs
+
+## 確認の画面（POST /tenants/10151/bulk/preview。Cloudflare 越しの往復を含む）
+状態（停止）          74 ms   対象 20000 人、変わる見込み 20000 人
+認可ポリシー          653 ms  （radius 側を 500 件ずつ一括取得して今のルールの組を数える）
+認可ポリシー（書き換えた後） 624 ms  変わる見込み 0 人
+認可ポリシー（戻した後）     637 ms  変わる見込み 20000 人（元のルールに戻った）
+解約                  62 ms   変わる見込み 20000 人
+投入（POST /tenants/10151/bulk・/jobs/{id}/undo）  230〜837 ms（対象の一覧を台帳から作って KEK で暗号化する時間を含む）
+
+## ジョブ（id|種類|状態|対象|変えた|変更なし|飛ばした|失敗|未処理|秒|件/秒|元のジョブ）
+42|tenant.state（停止）|completed|20000|20000|0|0|0|0|61.8|323.5|
+43|tenant.undo        |completed|20000|20000|0|0|0|0|58.5|341.8|42
+44|tenant.policy      |completed|20000|20000|0|0|0|0|32.4|617.9|
+45|tenant.undo        |completed|20000|20000|0|0|0|0|30.7|651.2|44
+46|tenant.terminate   |completed|20000|20000|0|0|0|0|59.5|335.9|
+47|tenant.undo        |completed|20000|20000|0|0|0|0|111.5|179.4|46
+- 状態と解約は加入者ごとに両側の 2 回、ポリシーは radius 側の読みと書きの 2 回、解約を戻すのは両側で「解約からの戻し」と「使用中に」の 4 回、下流を呼ぶ。
+- どのジョブも待ちの時間は 0.01 秒未満（ほかのジョブがない）。
+
+## 戻した後
+- 台帳: 2 万人とも両側が使用中、確かめ中の印 0。
+- ジョブ 42 をもう一度戻すと 409「このジョブは既に元に戻しています」。解約の戻しは理由なしだと 400「解約を戻す理由を入力してください。」。
+- 手で動かした突き合わせ（21:45:35〜44、9.0 秒）: 台帳 210,006・vecgen 210,001・radius 200,001、ずれ 0。
+- 残ったもの（UV6）: 課金の状態の事実 200,000 件（状態 8 万・解約と戻し 12 万）、aka-ossbss の監査ログ 240,020 行、bulk_job_changes 60,000 行。
+
+## 資源（10 秒ごと）
+管理面（docker stats の最大）:
+  aka-ossbss               CPU 61.5%  メモリー 24〜62 MiB
+  aka-ossbss の postgres   CPU 63.9%  メモリー 218〜257 MiB
+  aka-provisioner          CPU 65.8%  メモリー 14〜29 MiB
+  aka-provisioner の Valkey CPU 79.9%  メモリー 57〜223 MiB（冪等の記録 24 時間）
+データ面（cgroup。CPU は 1 コアを 100%）:
+  aka-radius の admin      CPU 41.5%  メモリー 16〜61 MiB
+  aka-vecgen               CPU 20.0%  メモリー 26〜58 MiB
+  aka-radius の Valkey     CPU 18.9%  メモリー 143〜269 MiB
+  aka-vecgen の Valkey     CPU 14.3%  メモリー 147〜271 MiB（AOF の fsync の遅れの最大 8 ms、遅れた fsync 0）
+  aka-radius の Fluent Bit CPU  5.9%  メモリー 94〜266 MiB（管理API のログ）
+  空きメモリーの最小 2,771 MiB、load の最大 1.9
+- WARN・ERROR: aka-ossbss・aka-provisioner・aka-radius（auth・admin）0。aka-vecgen は毎時の証明書ののぞき（TLS_HANDSHAKE_ERR）2 件だけ（計測の前）。
+- 外形監視は 2 スロットともずっと成功、警告 0（probe は別のテナント）。

@@ -278,6 +278,30 @@ Q
 scheduled) # ⑥ 毎日の処理と課金の締めの時間（DB の記録）
 	sql "SELECT name, started_at, finished_at, round(extract(epoch FROM finished_at - started_at)::numeric, 1), status, left(detail, 120) FROM scheduled_runs WHERE started_at > now() - interval '2 days' ORDER BY started_at" | tee "$WORK/run/scheduled-$(date +%Y%m%d).tsv"
 	;;
+tb-req) # <GET|POST> <パス> [名前=値 ...]: v1.2.0 のテナント全員の一括変更の計測（確認事項 UV4）。画面の要求を 1 つ送り、状態・時間・誤りの文を出す
+	python3 -I - "${@:2}" > "$WORK/run/tb-req.b64" << 'PY'
+import base64, json, sys
+m, p, *kv = sys.argv[1:]
+print(base64.b64encode(json.dumps({"m": m, "p": p, "f": dict(x.split("=", 1) for x in kv)}).encode()).decode())
+PY
+	PWT=300 UI "$T/ui/req.js" "@$WORK/run/tb-req.b64" | tee -a "$WORK/run/tb-req.log"
+	;;
+tb-wait) # <ジョブの ID>: テナント単位のジョブが終わるまで待ち、時間と件数を出す
+	while :; do
+		st=$(sql "SELECT state FROM bulk_jobs WHERE id = ${2:?ジョブ}")
+		case $st in validated | queued | running) sleep 10 ;; *) break ;; esac
+	done
+	sql "SELECT id, kind, state, total, ok_count, unchanged_count, skipped_count, failed_count, unprocessed_count, created_at, started_at, finished_at,
+		round(extract(epoch FROM finished_at - started_at)::numeric, 1), round(total / nullif(extract(epoch FROM finished_at - started_at), 0), 1), undo_of, left(reason, 100)
+		FROM bulk_jobs WHERE id = $2" | tee -a "$WORK/run/tb-jobs.tsv"
+	;;
+tb-mgmt-start) # 管理面で 10 秒ごとに docker stats を取る（一時の service）
+	N mgmt "sudo install -d -m 700 /var/tmp/aka-tb && sudo systemd-run --unit=aka-tb-stats sh -c 'while :; do date +%FT%T; docker stats --no-stream --format \"{{.Name}} {{.CPUPerc}} {{.MemUsage}}\"; sleep 10; done >> /var/tmp/aka-tb/stats.log' && echo 始めた"
+	;;
+tb-mgmt-stop) # 管理面の docker stats を止め、記録を手元に写して消す
+	N mgmt "sudo systemctl stop aka-tb-stats; sudo cat /var/tmp/aka-tb/stats.log; sudo rm -rf /var/tmp/aka-tb" > "$WORK/run/tb-mgmt-$(date +%Y%m%d-%H%M).log"
+	ls -l "$WORK"/run/tb-mgmt-*.log | tail -1
+	;;
 lg-clean) # 一時の VPS の鍵・種・記録を消す（記録は stop の段で写してから）。VPS とセキュリティグループはユーザーが消す
 	L "sudo systemctl stop aka-scaleload 2> /dev/null; rm -rf $RL && echo 消した"
 	;;

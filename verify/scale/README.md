@@ -7,11 +7,11 @@
 | `scaleload`（`*.go`） | 負荷の道具。AP ごとに RadSec（TLS と AP ごとの証明書）の接続を保ち、EAP-AKA・EAP-AKA' を最後まで通し、Accounting を送り、毎秒の件数を決めて遅延の分布を記録する |
 | `scale.py` | 手元の補助。計画（テナント・IMSI の範囲・ジョブ・配置）の正と、画面の要求の組み立て、結果のまとめ |
 | `drive.sh` | 手元から進める台本（段は下の表） |
-| `ui/upload.js`・`ui/timing.js` | 画面の台本（一括投入の登録と確定、画面の応答の時間）。テナント・RadSec・AP の要求は段階 5 の `verify/stage5/ui/bulk.js` を使う |
+| `ui/upload.js`・`ui/timing.js`・`ui/req.js` | 画面の台本（一括投入の登録と確定、画面の応答の時間、1 つの要求の状態と時間と誤りの文）。テナント・RadSec・AP の要求は段階 5 の `verify/stage5/ui/bulk.js` を使う |
 | `measure.py` | データ面で 10 秒ごとに Valkey とコンテナの様子を取る |
 | `loadgen-setup.sh` | 一時の VPS（aka-loadgen）を整える |
 | `charging-copy.sh` | 課金の締めを、本番から切り離した写しで測る（管理面のノードで動かす。今の月のデータを先月にずらして締める） |
-| `results/` | 段階 6-3 の結果（下の「結果」） |
+| `results/` | 段階 6-3 の結果（下の「結果」）と、v1.2.0 のテナント全員の一括変更の計測（`tenant-bulk.txt`） |
 | `lab/` | 道具の手元の通し（aka-vecgen・aka-radius と、エッジの代わりの radsecproxy を手元の Docker に立てる） |
 
 ## scaleload
@@ -108,3 +108,35 @@ $S '/var/tmp/aka-chg.sh clean; rm /var/tmp/aka-chg.sh'
 - 台本の直し: 一時の VPS のカーネルが `apt-get upgrade` で上がらない、段 `radsec-apply`（配置の後に足した AP は自動では反映されない）、`ctl` の表示。
 - 遅延の外れ（約 235 ms が 318 窓のうち 7 窓）は TCP の再送待ち（エッジのコンテナの中の `TCPTimeouts`）で、一時の VPS とエッジの間でときどきパケットが落ちた見込み。
 - 規模のデータ（テナント 1,000、加入者 21 万、RadSec 19 テナント・AP 1,000・配置 38）は顧客を収容する前の作り直しまで残す。試験用の PGP 公開鍵を本番に登録したので、12-01 6:00 の本番の締めのファイルを手元で開いて確かめる。
+
+## v1.2.0: テナント全員の一括変更の計測（2026-12-01。確認事項 UV4〜UV6）
+
+VPS を v1.2.0 に上げた後、規模の試験のテナント sc0001（2 万人）で、状態の停止・認可ポリシーの書き換え・解約と、それぞれの元に戻すジョブを画面から流した。
+
+```bash
+export WORK=~/aka-deploy/stage6
+verify/scale/drive.sh login-start; verify/scale/drive.sh login-pin <PIN>
+verify/scale/drive.sh measure-start; verify/scale/drive.sh tb-mgmt-start
+verify/scale/drive.sh tb-req POST /tenants/<ID>/bulk/preview bulk_op=state state=inactive reason=…   # 確認の画面
+verify/scale/drive.sh tb-req POST /tenants/<ID>/bulk bulk_op=state state=inactive reason=…           # 投入（行き先の /jobs/<番号>）
+verify/scale/drive.sh tb-wait <番号>
+verify/scale/drive.sh tb-req POST /jobs/<番号>/undo reason=…; verify/scale/drive.sh tb-wait <番号>
+# 認可ポリシーは bulk_op=policy nas_id='*' ssids=… vlan_id= session_timeout=…、解約は bulk_op=terminate reason=… confirm_name=<テナントの名前>
+verify/scale/drive.sh tb-req POST /reconcile/run
+verify/scale/drive.sh measure-stop; verify/scale/drive.sh tb-mgmt-stop
+```
+
+| ジョブ | 時間 | 件/秒 |
+|---|---|---|
+| 状態（停止） | 61.8 秒 | 324 |
+| その戻し | 58.5 秒 | 342 |
+| 認可ポリシーの書き換え | 32.4 秒 | 618 |
+| その戻し | 30.7 秒 | 651 |
+| 解約 | 59.5 秒 | 336 |
+| その戻し（解約からの戻しと使用中に） | 111.5 秒 | 179 |
+
+- どのジョブも 2 万人全員を変え、失敗 0。戻した後の台帳は全員が使用中で確かめ中の印 0、手で動かした突き合わせ（9 秒）はずれ 0。2 回目の戻しと、理由のない解約の戻しは断られた。
+- 確認の画面は状態・解約が 0.1 秒以下、認可ポリシーは 0.6 秒台（radius 側を 500 件ずつ読む）。投入は 0.2〜0.8 秒。
+- 管理面の CPU の最大は aka-ossbss・postgres・aka-provisioner が 60% 台、aka-provisioner の Valkey が 80%。データ面は aka-radius の管理API が 42%、空きメモリーの最小 2.7 GiB。WARN・ERROR 0、外形監視はずっと成功、警告 0。
+- 残ったもの: 課金の状態の事実 20 万件（12 月分の締めのファイルに出る）、監査ログ 24 万行。規模の試験のデータなので、作り直しのときに消える。
+- 詳しくは `results/tenant-bulk.txt`。
