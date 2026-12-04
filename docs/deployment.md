@@ -1,6 +1,6 @@
 # 配置の手順書（VPS）
 
-- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。v1.2.0（2026-12）で、§8.6 を aka-ossbss だけが変わる版に上げる形にした。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
+- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。v1.2.0（2026-12）で、§8.6 を aka-ossbss だけが変わる版に上げる形にした。2026-12 に、ops-pc を別の PC へ移す手順（§11.1。VPS にはまだ当てていない）、置く PC の前提、取得の失敗の Slack への知らせ（§11）を足した。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
 - 位置づけ: MVP セットのノードを VPS に置く手順の正本。各ノードの中の導入は各ノードの運用ガイドに従い、本書は VPS とノードの間（ホスト、WireGuard、nftables、Docker、イメージ、監視、ログとバックアップの取得）を受け持つ。決めたことは要件と構成の概要（以下「概要」）§18.11 の S5-1〜S5-17 と、5-1 の確認事項 D1〜D16（概要 §18.11 の後の記録）。
 - ユーザー（事業者の契約者）の作業は [deployment-console.md](deployment-console.md) に分けた。
 - 部品は `deploy/`（[deploy/README.md](../deploy/README.md)）。本物の値（公開のアドレス、ドメイン、WireGuard の公開鍵）は手元の `inventory.env` に書き、リポジトリに入れない。
@@ -13,7 +13,7 @@
 | 管理面 | `aka-mgmt` | aka-ossbss（PostgreSQL、cloudflared）、aka-provisioner（Valkey、管理面の Fluent Bit）、radsec-ca | 4 GB |
 | エッジ | `aka-edge-01`・`aka-edge-02` | radsec-edge（管理モード、テナントごとの radsecproxy、Fluent Bit） | 4 GB |
 | 監視 | `aka-mon` | Prometheus、Alertmanager、Grafana、blackbox_exporter、外形監視、踏み台 | 2 GB（2 コア・200 GB） |
-| 監視用の PC | `ops-pc` | 検証機の 2 台目のコンテナ。ログとバックアップを取りに行き、Claude の作業の入口になる | — |
+| 監視用の PC | `ops-pc` | 運用者の側の PC のコンテナ（検証の環境では検証機の 2 台目。商用では社内の業務用の PC。§11）。ログとバックアップを取りに行き、作業の入口になる | — |
 
 どのノードにも node_exporter を置く。
 
@@ -21,7 +21,7 @@
 
 | | `wg-svc`（サービス用） | `wg-ops`（運用用） |
 |---|---|---|
-| アドレス | 10.81.0.0/24。データ面 .1、管理面 .2、エッジ .11 から順に | 10.82.0.0/24。監視 .1、データ面 .2、管理面 .3、エッジ .11 から順に、ops-pc .100 |
+| アドレス | 10.81.0.0/24。データ面 .1、管理面 .2、エッジ .11 から順に | 10.82.0.0/24。監視 .1、データ面 .2、管理面 .3、エッジ .11 から順に、ops-pc .100（移す間の 2 台目は .101。§11.1） |
 | ポート | UDP 51820 | UDP 51821 |
 | つなぎ方 | ハブを置かない。エッジ → データ面、エッジ → 管理面、管理面 → データ面（つなぎに行く側が Endpoint と 25 秒ごとの keepalive を持つ）。エッジどうしはつながない | 全員が監視ノードへつなぐ。監視ノードは中継しない（SSH は監視ノードを踏み台にする） |
 | 通すもの | RADIUS（エッジ → aka-radius 1812・1813）、管理API（aka-provisioner → aka-vecgen 9443・aka-radius 9444・エッジ 9447）、CRL の取得（エッジ → radsec-ca 8449） | SSH、node_exporter（9100）、ログとバックアップの取得、監視の画面（3000・9090・9093） |
@@ -60,7 +60,7 @@
 
    最後に出る `WGSVC_PUB_*`・`WGOPS_PUB_*` の行を `inventory.env` に貼る。bootstrap の `apt-get` が通らなければ、セキュリティグループが外向きの通信への応答を断っている（K2）。ユーザーに全ノードから外してもらってやり直す。続けて `ssh aka-data-pub` で `aka` として入れることを確かめる。
 
-4. 検証機の 2 台目で ops-pc を起動し（§11）、出る `WGOPS_PUB_pc` と `PULL_SSH_KEY` を `inventory.env` に貼って、もう一度描き出す。
+4. ops-pc を置く PC（検証の環境では検証機の 2 台目）で ops-pc を起動し（§11）、出る `WGOPS_PUB_pc` と `PULL_SSH_KEY` を `inventory.env` に貼って、もう一度描き出す。
 
 SSH は鍵だけで、root では入らせない。`AllowUsers aka pull`。最初の導入が終わったら、SSH は `wg-ops` からだけ（nftables）受け、セキュリティグループの 22 番も閉じる（§4.3）。
 
@@ -91,6 +91,8 @@ ssh aka-mon-pub sudo wg show
 ```
 
 `latest handshake` が出ていること（つなぎに行く側を上げた後）。
+
+`wg` の段は、初めてのときと、アドレス・MTU・ポートを変えたときだけ WireGuard を置き直す。動いていて相手（`[Peer]`）だけが変わったときは、置き直さずに相手の足し引きだけを当てる（`wg syncconf`）。置き直すと、keepalive しか流していない相手は鍵の更新（最長で 2 分あまり）までつなぎ直さず、その間は届かない。監視ノードでは全ノードへの SSH と数値の取得が止まる（ops-pc を移すリハーサルで分かった。§11.1）。
 
 `wg-ops` は MTU を 1280 にしてある（`render` が描き出す）。ops-pc は手元の回線を通るため、既定の 1420 では包んだパケットが経路の MTU を超えて落ち、SSH が鍵交換の途中で止まった（2026-11 に KAGOYA で起きた。確認事項 K3）。`wg-svc`（VPS どうし）は既定のまま。全ノードを上げたら、手元から `ssh aka-data`（ops-pc と監視ノードを経由）で入れることを確かめる。
 
@@ -319,23 +321,125 @@ deploy/bin/push-host "$WORK/out" mon files monitor  # 取り先 fluent-bit、規
 
 ## 11. ops-pc（監視用の PC の役）
 
-検証機の 2 台目の `~/aka-work/ops-pc` に `deploy/ops-pc/` を置く（S5-13・D14）。ホストに WireGuard や rsync を入れず、コンテナの中の wireguard-go で `wg-ops` に入る。
+運用者の側に置く PC の上のコンテナで、役は 3 つ（S5-13・D14）。VPS の側ではなく、運用者の側のネットワークの内側（NAT の内側でよい）に置く。
+
+- **運用の入口**: `wg-ops` に入る、ノード以外のただ 1 つの相手。作業の SSH と監視の画面（§9.1）は、ops-pc → 監視ノード（踏み台）→ 各ノードの順に通る。
+- **バックアップの持ち出し**: 毎朝、各ノードの `/srv/aka-pull` を読み取り専用で取り、30 日持つ（§10）。
+- **ログと監査ログの保管**: 同じ取得で取り、3 か月持つ（概要 §13。ノードの上は 14 日）。
+
+数値を集めることと警告は監視ノードの仕事で、ops-pc が止まっていても Slack への通知は届く（ops-pc が止まると、監視ノードの `WireGuardHandshakeStale` が出る）。
+
+段階 5 からの検証の環境では検証機の 2 台目の `~/aka-work/ops-pc` に置いている。別の PC（商用では社内の業務用の PC）へ移す手順は §11.1。
+
+**置く PC の前提**（確認事項 OP6）:
+
+| 項目 | 内容 |
+|---|---|
+| OS と Docker | Linux（Debian 13 で確かめている）に docker-ce と compose の plugin。`/dev/net/tun` が要る。ホストに WireGuard や rsync は入れない（コンテナの中の wireguard-go で `wg-ops` に入る） |
+| ネットワーク | 外向きの UDP 51821（監視ノードの公開のアドレス）と、外向きの HTTPS（Slack の webhook、作業もこの PC でするなら GitHub・Docker Hub・apt）。受ける口は要らず、固定のアドレスも要らない。ops-pc が監視ノードへつなぎに行き、25 秒ごとの keepalive で NAT の対応を保つ |
+| 動かし続ける | スリープしない設定にし、電源が戻ったら自動で起動する（BIOS）。コンテナは `restart: unless-stopped`、Docker は起動のときに上がる |
+| ディスクの暗号化 | `data/` に生の IMSI の入ったログ（決定事項 26）、各ノードの `.env` の写し（DB のパスワード、RADIUS の共有シークレット）、DB と Valkey のバックアップが入り、`state/` に WireGuard と pull の秘密鍵が入る（KEK は入らない。§12）。ディスク全体を暗号化する（LUKS）。起動のたびにパスフレーズを打つ形だと、停電の後は人が打つまで ops-pc が止まる。TPM で自動で開ける形は、ディスクだけを抜かれたときは守るが、PC ごと持ち去られたときは守らない。置き場所の守りと合わせて決める |
+| ユーザーと更新 | ops-pc 用のユーザー（docker のグループ）を分け、PC への SSH は鍵だけにする。自動のセキュリティ更新（unattended-upgrades）と時刻合わせ |
+| 容量 | 21 万回線の試験の環境で 24 日分が約 3 GB（大半はデータ面のバックアップ）。数十 GB あれば足りる |
+
+**立てる**:
 
 ```bash
 cd ~/aka-work/ops-pc && docker compose up -d --build && docker compose logs ops-pc
 ```
 
-1. 初めの起動で鍵を作り、`WGOPS_PUB_pc` と `PULL_SSH_KEY` を出す。`inventory.env` に貼って描き直す。
-2. 描き出した `out/ops-pc/` の `wg-ops.conf`・`ssh_config`・`nodes.list` を `state/` に置き、`docker compose restart`。
-3. 毎日の取得は検証機の claude ユーザーの crontab から（バックアップの後）:
+1. `deploy/ops-pc/` を `~/aka-work/ops-pc` に置いて起動する。初めの起動で鍵を作り、`WGOPS_PUB_pc` と `PULL_SSH_KEY` を出す（秘密鍵は `state/` から出さない）。`inventory.env` に貼って描き直し、監視ノードに `files wg nft`、ほかのノードに `files` を配る（最初の導入では §3・§4 の流れの中で配る）。
+2. 描き出した `out/ops-pc/` の `wg-ops.conf`・`ssh_config`・`nodes.list` を `state/` に置き、`docker compose restart`。`docker exec ops-pc wg show wg-ops` の `latest handshake` で、つながったことを確かめる。
+3. 毎日の取得は PC のユーザーの crontab から（バックアップの後）:
 
    ```
    30 5 * * * docker exec ops-pc /usr/local/bin/pull.sh >> $HOME/aka-work/ops-pc/pull.log 2>&1
    ```
 
-- ログと監査ログは 3 か月（概要 §13）、バックアップは 30 日持つ（`data/<ノード>/`）。取ったものは `data/` の持ち主（検証機のユーザー）のものにし、本人だけが読める（`.env` の写しなど秘密の値を含む）。生の IMSI がログに入る（決定事項 26）ので、`data/` は検証機の外に出さない。
-- 手元の SSH は `ssh <検証機> docker exec -i ops-pc nc -N <監視ノード> 22` を経由する（`out/ssh_config` の `aka-mon`）。`-N`（入力の終わりで接続を閉じる）がないと、SSH を終えても `docker exec` の中の `nc` が残り、監視ノードとその先のセッションが溜まる（2026-11-11 に監視ノードに 211 本たまり、空きメモリーが 632 MiB まで減った。確認事項 T5-14）。各ノードの sshd は相手の消えた接続を約 2 分で切る（`ClientAliveInterval 30`・`ClientAliveCountMax 4`）。
+4. 取得の失敗を Slack に知らせるには、`state/slack-webhook`（600）に webhook の URL を 1 行で置く（監視ノードの Alertmanager と同じもの。§9.3。置かなければ知らせない。確認事項 OP5）。知らせるのは 2 つ: 取れなかったノードがあったとき（`pull.sh`。ノードの名前つき）と、取得そのものが 26 時間動いていないとき（crontab の入れ忘れなど。1 日に 1 回）。PC ごと止まったときは Slack に送れないので、監視ノードの `WireGuardHandshakeStale` で気づく。
+
+- ログと監査ログは 3 か月（概要 §13）、バックアップは 30 日持つ（`data/<ノード>/`）。取ったものは `data/` の持ち主（PC のユーザー）のものにし、本人だけが読める（`.env` の写しなど秘密の値を含む）。生の IMSI がログに入る（決定事項 26）ので、`data/` は PC の外に出さない。
+- 手元の SSH は `ssh <ops-pc の PC> docker exec -i ops-pc nc -N <監視ノード> 22` を経由する（`out/ssh_config` の `aka-mon`）。作業も ops-pc の PC の上でするときは、`inventory.env` に `OPS_PC_PROXY="docker exec -i ops-pc nc -N %h %p"` と書いて SSH を挟まない。`-N`（入力の終わりで接続を閉じる）がないと、SSH を終えても `docker exec` の中の `nc` が残り、監視ノードとその先のセッションが溜まる（2026-11-11 に監視ノードに 211 本たまり、空きメモリーが 632 MiB まで減った。確認事項 T5-14）。各ノードの sshd は相手の消えた接続を約 2 分で切る（`ClientAliveInterval 30`・`ClientAliveCountMax 4`）。
 - ops-pc は 60 秒ごとに監視ノードとの最後のハンドシェイクを見て、3 分より古ければ `wg-ops` を張り直す（2026-11-11 に返事がないまま止まり、作り直しで戻った。手元の回線のルーターの NAT の対応が切れたと見ている。確認事項 T5-16）。
+
+### 11.1 ops-pc を別の PC へ移す
+
+ops-pc は入口なので、入れ替えの途中で入口がなくならない順に進める。**新しい PC を 2 台目として足し、確かめてから、古い側を外す**（確認事項 OP1〜OP3）。鍵は写さず、新しい PC で作り直す（古い PC にあった秘密鍵を持ち込まない）。作業の PC も新しい側へ寄せるときは、作業ユーザー `aka` の鍵も同じ流れで入れ替える。
+
+- `inventory.env` の `OPS_PCS` に 2 台まで並べられる（既定は `pc` の 1 台）。2 台目の名前は `pc2`、`wg-ops` のアドレスは `OPS_pc2`（例 10.82.0.101）。監視ノードの WireGuard の相手、nftables と sshd の送信元、各ノードの `pull` の鍵が 2 台分になる。
+- 作業ユーザー `aka` の鍵は、`files` の段が各ノードの `/home/aka/.ssh/authorized_keys` を `ADMIN_SSH_KEY`（と、入れ替えの間だけ並べる `ADMIN_SSH_KEY_2`）で置き直す。どの行も鍵の形のときだけ置き換え、違えば今の鍵のまま残す。
+- `wg` の段は、動いている WireGuard で変わったのが相手（`[Peer]`）だけなら、インターフェースを置き直さずに相手の足し引きだけを当てる（`wg syncconf`）。ほかの相手とのつながりは切れないので、監視ノードに 2 台目を足しても外しても、各ノードへの SSH と数値の取得は止まらない。nftables の段は、いつものとおり 60 秒の内に `aka-nft-confirm`。
+
+**足す**（古い作業の PC から。今の入口のまま）:
+
+1. 新しい PC（前提は §11 の表）で、作業用の SSH の鍵を作り、ops-pc を名前 `pc2` で起動する。
+
+   ```bash
+   ssh-keygen -t ed25519 -C aka-mvp -f ~/.ssh/aka_mvp_ed25519
+   cd ~/aka-work/ops-pc && echo OPS_PC_NAME=pc2 > .env && docker compose up -d --build && docker compose logs ops-pc
+   ```
+
+2. 古い作業の PC の `inventory.env` に足して描き直す。
+
+   ```
+   OPS_PCS="pc pc2"
+   OPS_pc2=10.82.0.101
+   WGOPS_PUB_pc2=<新しい ops-pc が出した値>
+   PULL_SSH_KEY_pc2="<同>"
+   ADMIN_SSH_KEY_2="<新しい PC の ~/.ssh/aka_mvp_ed25519.pub>"
+   ```
+
+   ```bash
+   deploy/bin/render "$WORK/inventory.env" "$WORK/out"
+   deploy/bin/push-host "$WORK/out" mon files wg nft && ssh aka-mon sudo aka-nft-confirm
+   for n in data mgmt edge-01 edge-02; do deploy/bin/push-host "$WORK/out" "$n" files; done
+   ```
+
+3. `out/ops-pc2/` の 3 ファイルを新しい PC の `~/aka-work/ops-pc/state/` に置き、`docker compose restart`。`docker exec ops-pc wg show wg-ops` にハンドシェイクが出れば、新しい PC のネットワークから監視ノードへ届いている。**出なければ、外向きの UDP 51821 が止められている。古い側はそのまま動いているので、直してからやり直せる。**
+
+**確かめる**（新しい PC で）:
+
+4. 新しい PC に作業のディレクトリを作る。本リポジトリを取り出し、古い作業の PC の `inventory.env` を写して、入り方と鍵を自分のものに書き換えて描き出す。`~/.ssh/config` の先頭に `Include <作業>/out/ssh_config`。
+
+   ```
+   OPS_PC_PROXY="docker exec -i ops-pc nc -N %h %p"
+   ADMIN_SSH_IDENTITY=~/.ssh/aka_mvp_ed25519
+   ```
+
+   ```bash
+   for n in mon data mgmt edge-01 edge-02; do ssh aka-$n hostname; done       # 5 台に入れる
+   docker exec ops-pc /usr/local/bin/pull.sh                                  # 5 台とも ok
+   ssh -L 3000:10.82.0.1:3000 -N aka-mon                                      # 監視の画面（§9.1）
+   ```
+
+   別の PC のブラウザーで監視の画面を見るときは、その PC から新しい PC へ SSH のポート転送を重ねる（`ssh -L 3000:localhost:3000 <新しい PC>`）。
+
+5. `state/slack-webhook` を置き（§11 の 4）、crontab に毎朝の取得を足す。手元だけにある秘密の値（KEK の写し `keks/*.kek.gpg`、外形監視の `probe/`。§12）も、新しい PC の作業のディレクトリに写す。
+6. 古い PC の `data/` を新しい PC の `data/` に写す（ノードの上のログは 14 日分なので、それより前のログは古い PC にしかない）。2 台が直接つながらなければ、暗号化した媒体で運ぶか、古い PC を 3 か月残して自然に入れ替える。
+
+   ```bash
+   rsync -a ~/aka-work/ops-pc/data/ <新しい PC>:aka-work/ops-pc/data/
+   ```
+
+**外す**（新しい PC から。数日並べて、朝の取得が新しい側で続けて成功してから）:
+
+7. 新しい PC の `inventory.env` を 1 台に戻し、作業ユーザーの鍵も新しいものだけにして、描き直して配る。先に VPS の側から外す（古い ops-pc を先に止めると `WireGuardHandshakeStale` が出る）。
+
+   ```
+   OPS_PCS="pc2"
+   ADMIN_SSH_KEY="<新しい PC の公開鍵>"     # ADMIN_SSH_KEY_2 の行は消す
+   ```
+
+   ```bash
+   deploy/bin/render "$WORK/inventory.env" "$WORK/out"
+   deploy/bin/push-host "$WORK/out" mon files wg nft && ssh aka-mon sudo aka-nft-confirm
+   for n in data mgmt edge-01 edge-02; do deploy/bin/push-host "$WORK/out" "$n" files; done
+   ```
+
+8. 古い PC で ops-pc を止め（`docker compose down`）、crontab の行を消し、`state/`（秘密鍵）と `data/`（写した後）を消す。古い作業の PC の作業用の SSH の鍵と作業のディレクトリ（`inventory.env`、`out/`、KEK の写し）も消す。
+9. 名前は `pc2` のままでよい（`pc` に戻さない）。2 台目を外さずに予備の入口として残すこともできる（そのときは 2 台とも毎朝取りに行く）。
+
+この流れはリハーサル（`verify/deploy-rehearsal/` の `move` の段）で確かめる。
 
 ## 12. 秘密の値の一覧
 
@@ -349,9 +453,9 @@ cd ~/aka-work/ops-pc && docker compose up -d --build && docker compose logs ops-
 | ピンのファイル | 各ノードの `secrets/admin-clients` | 同 | 入る | — | 書き直す |
 | Valkey・PostgreSQL のパスワード、RADIUS の共有シークレット | 各 `.env`、aka-radius の Valkey | 同 | 入る | — | 書き直して作り直す |
 | WireGuard の秘密鍵 | 各ノード `/etc/wireguard/*.key`、ops-pc の `state/` | `bootstrap.sh` | 入れない | 要らない（作り直して公開鍵を配り直す） | 作り直して `inventory.env` を描き直す |
-| SSH の鍵（作業ユーザー、pull） | 手元 `~/.ssh/aka_mvp_ed25519`、ops-pc の `state/` | §3、§11 | — | 手元 | 作り直して各ノードに配り直す |
+| SSH の鍵（作業ユーザー、pull） | 手元 `~/.ssh/aka_mvp_ed25519`、ops-pc の `state/` | §3、§11 | — | 手元 | 作り直して各ノードに配り直す（`inventory.env` に書いて `files` の段。§11.1。入れなくなっていれば事業者のコンソールから） |
 | KAGOYA のログイン用認証キー、コンソールのパスワード | ユーザーの手元 | コントロールパネル | — | ユーザー | コントロールパネルで作り直す |
-| Grafana の admin のパスワード、Slack の webhook | 監視 `/opt/aka-monitor/secrets/` | §9 | 入れない | ユーザー（Slack）| 作り直す |
+| Grafana の admin のパスワード、Slack の webhook | 監視 `/opt/aka-monitor/secrets/`。webhook は ops-pc の `state/slack-webhook` にも（§11） | §9 | 入れない | ユーザー（Slack）| 作り直す |
 | 外形監視の IMSI の鍵、AP の鍵 | 監視 `/opt/aka-probe/` | §9.4 | 入れない | — | 登録し直す |
 
 - KEK の写し（手元の `~/aka-deploy/keks/`。導入のときに取る）は、手元で暗号化して保管する。パスフレーズはパスワード管理に置き、復号できることを確かめてから平文を消す。パスフレーズを打つので、運用者が手元の端末で動かす（段階 5 の締め R5-8）。
@@ -395,4 +499,5 @@ aka-ossbss の運用ガイド 14.3 の順に、本書の手順を当てる。
 - 5-6 で直したもの: SSH のセッションの溜まり（`ClientAlive*` と `nc -N`。T5-14）、HUP を受けたコンテナを起動のときに起こす `aka-compose-up.service`（T5-15）、ops-pc の WireGuard の見張り（T5-16）、containerd.io の固定（T5-24）、監視の段で規則が変わったら Prometheus・Alertmanager を再起動する、エッジの使用量の警告 `EdgeMemoryHigh` と容量の目安（§14。T5-25）。
 - 6-0（VPS の上。概要 §18.14）: エッジを 1 台ずつ上げてもテナントのコンテナが作り直されないこと、古いテナントを aka-ossbss で選んで今の形に反映し直し、前の形に戻せること（§8.4）、エッジのバックアップを radsec-edge を止めずに取れること（§10）。
 - 6-1（VPS の上と CI。概要 §18.14）: データ面・管理面の Fluent Bit がログの `event_id` を数え、Prometheus が取り、外形監視の認証が数えられること、警告の規則（promtool の試験）、ダッシュボード（§9.5）。CI で束を作り、artifact を取って `SHA256SUMS` で確かめられること（§7）。
+- ops-pc を移す準備（2026-12。確認事項 OP1〜OP6。リハーサルの `move` の段で確かめた。VPS と実物の PC にはまだ当てていない）: ops-pc を 2 台まで並べる描き出し、作業ユーザーの鍵を `files` の段で置き直す、`wg` の段が動いている WireGuard には相手の足し引きだけを当てる（§4.1）、取得の失敗と取得が動いていないことの Slack への知らせ、移す手順（§11.1）と置く PC の前提（§11）。今の ops-pc（検証機の 2 台目）は前の版のイメージのまま。
 - 残したもの（段階 6）: 各ノードの運用ガイドへの注記（HUP、Docker の更新での agent）、顧客を収容する前の作り直し（S5-2）。
