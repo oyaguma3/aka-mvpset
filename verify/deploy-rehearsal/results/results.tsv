@@ -55,6 +55,43 @@ G3	pull は書けない（rrsync -ro）	PASS
 G4	pull はシェルを動かせない	PASS
 G5a	pull の踏み台の転送で各ノードの 22 番には届く	PASS
 G5	pull の踏み台の転送は各ノードの 22 番だけ（9100 は断る）	PASS
+V1	2 台目の ops-pc が自分の名前の行（WGOPS_PUB_pc2・PULL_SSH_KEY_pc2）を出す	PASS
+R-render	描き出し	PASS
+V-add-mon	mon に 2 台目を足した設定を、1 台目の経路で送れる	PASS
+V-add-data	data に 2 台目を足した設定を、1 台目の経路で送れる	PASS
+V-add-mgmt	mgmt に 2 台目を足した設定を、1 台目の経路で送れる	PASS
+V-add-edge-01	edge-01 に 2 台目を足した設定を、1 台目の経路で送れる	PASS
+V-add-edge-02	edge-02 に 2 台目を足した設定を、1 台目の経路で送れる	PASS
+V2	足した後も、1 台目の経路で入れる（入口が途切れない）	PASS
+V2b	監視ノードは wg-ops を置き直していない（相手を足しただけ。インターフェースが同じ）	PASS
+V3	監視ノードの wg-ops が 4 ノードと ops-pc 2 台の 6 つとハンドシェイクする	PASS
+R-render	描き出し（新しい PC の役）	PASS
+V4	新しい経路（2 台目の ops-pc → 監視ノード）と新しい作業ユーザーの鍵で aka-data に入れる	PASS
+V5	新しい経路で aka-edge-02 にも入れ、sudo が使える	PASS
+V6	2 台目の ops-pc → 監視の画面（3000）	PASS
+V7	2 台目の ops-pc の pull.sh が 5 ノードから取りに行ける	PASS
+V8	取ったものが 2 台目の data/<ノード>/ にある	PASS
+V9	1 台目の pull.sh も並んで動く	PASS
+V10	（外す前）古い作業ユーザーの鍵でも新しい経路で入れる	PASS
+V11	（外す前）1 台目の pull の鍵で取れる	PASS
+V12	取得が成功したときは知らせない	PASS
+V13	取れないノードがあると pull.sh は失敗で終わる	PASS
+V14	失敗したノードの名前が、ops-pc の名前つきで Slack の形で届く	PASS
+V15a	取得が動いていれば、動いていない知らせは出ない	PASS
+V15	取得が動いていないと知らせる（しきい値を下げて確かめる）	PASS
+V16	動いていない知らせは 1 日に 1 回（続けて呼んでも 1 行）	PASS
+R-render	描き出し（1 台目を外した形）	PASS
+V-del-mon	mon に 1 台目を外した設定を、新しい経路で送れる	PASS
+V-del-data	data に 1 台目を外した設定を、新しい経路で送れる	PASS
+V-del-mgmt	mgmt に 1 台目を外した設定を、新しい経路で送れる	PASS
+V-del-edge-01	edge-01 に 1 台目を外した設定を、新しい経路で送れる	PASS
+V-del-edge-02	edge-02 に 1 台目を外した設定を、新しい経路で送れる	PASS
+V17	外した後も、新しい経路で 5 ノードに入れる	PASS
+V18	監視ノードの wg-ops の相手は 5 つ（1 台目の鍵がない）	PASS
+V19	外した後、1 台目の ops-pc は監視ノードに届かない	PASS
+V20	外した後、古い作業ユーザーの鍵では入れない	PASS
+V21	外した後、1 台目の pull の鍵では取れない	PASS
+V22	外した後も、2 台目の pull.sh が 5 ノードから取りに行ける	PASS
 M1	描き出した prometheus.yml と rules.yml が promtool の検査を通る	PASS
 M2	alertmanager.yml が amtool の検査を通る	PASS
 M3	監視の compose が起動し healthy になる	PASS
