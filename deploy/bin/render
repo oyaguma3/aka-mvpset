@@ -3,12 +3,14 @@
 
 使い方: deploy/bin/render <inventory.env> <出力のディレクトリ>
 出力: <出力>/<ノード>/ にホストのパスのままのファイル（apply-host.sh が /etc などへ置く）、
-      <出力>/ops-pc/（監視用の PC の役）、<出力>/ssh_config（手元の ~/.ssh/config から Include する）。
+      <出力>/ops-pc/（監視用の PC の役。2 台目は <出力>/ops-pc2/ のように名前ごと）、
+      <出力>/ssh_config（手元の ~/.ssh/config から Include する）。
 秘密鍵は描き出さない（WireGuard の秘密鍵は各ノードの /etc/wireguard/<if>.key を PostUp で読む）。
 docs/deployment.md の §2〜§5 と確認事項 D1〜D4（概要 §18.11 の後の 5-1）による。
 """
 import ipaddress
 import pathlib
+import re
 import shlex
 import sys
 
@@ -47,9 +49,19 @@ class Inv:
             self.get("OPS", n)
             if n != "mon":
                 self.get("SVC", n)
-        self.get("OPS", "pc")
+        # ops-pc（監視用の PC の役）。普段は 1 台（pc）。別の PC へ移す間と予備を置くときだけ 2 台（docs/deployment.md §11.1）
+        self.pcs = env.get("OPS_PCS", "pc").split()
+        if not 1 <= len(self.pcs) <= 2 or len(set(self.pcs)) != len(self.pcs):
+            sys.exit("OPS_PCS は 1 台か 2 台の、重ならない名前にする")
+        for p in self.pcs:
+            if not re.fullmatch(r"pc[0-9a-z]*", p):
+                sys.exit(f"OPS_PCS の名前は pc・pc2 のように pc で始める: {p}")
+            self.get("OPS", p)
         ipaddress.ip_network(self.e["SVC_NET"])
         ipaddress.ip_network(self.e["OPS_NET"])
+        addrs = [self.get("OPS", n) for n in self.nodes + self.pcs]
+        if len(set(addrs)) != len(addrs):
+            sys.exit("wg-ops のアドレス（OPS_*）が重なっている")
 
     def get(self, prefix, node, required=True):
         k = f"{prefix}_{key(node)}"
@@ -74,6 +86,23 @@ class Inv:
     def role(self, node):
         return "edge" if node.startswith("edge-") else node
 
+    def pc_addrs(self):
+        return [self.ops(p) for p in self.pcs]
+
+    def pull_key(self, pc):
+        """pull の公開鍵。1 台目（pc）は PULL_SSH_KEY、ほかは PULL_SSH_KEY_<名前>。"""
+        return self.e.get("PULL_SSH_KEY" if pc == "pc" else f"PULL_SSH_KEY_{key(pc)}", "")
+
+    def admin_keys(self):
+        """作業ユーザー aka の公開鍵。ADMIN_SSH_KEY と、入れ替えの間だけ並べる ADMIN_SSH_KEY_2 など。"""
+        ks = [v for k, v in sorted(self.e.items()) if (k == "ADMIN_SSH_KEY" or k.startswith("ADMIN_SSH_KEY_")) and v]
+        return list(dict.fromkeys(ks))
+
+
+def saddr(addrs):
+    """nftables の送信元。1 つならそのまま、複数なら集合。"""
+    return addrs[0] if len(addrs) == 1 else "{ " + ", ".join(addrs) + " }"
+
 
 def write(base, rel, text, mode=0o644):
     p = base / rel
@@ -96,7 +125,7 @@ def wg_conf(inv, node, iface):
     else:
         port, addr, net = inv.e["OPS_PORT"], inv.ops(node), inv.e["OPS_NET"]
         if node == "mon":
-            peers = [(p, False) for p in CENTRAL + inv.edges + ["pc"]]
+            peers = [(p, False) for p in CENTRAL + inv.edges + inv.pcs]
         else:
             peers = [("mon", True)]
         ip_of, pubkey = inv.ops, lambda p: inv.wgkey("OPS", p)
@@ -154,7 +183,7 @@ def nft(inv, node):
     lines.append(f"\t\tudp dport {ops_port} accept comment \"wg-ops\"")
     lines.append(f"\t\tiifname \"wg-ops\" ip saddr {inv.ops('mon')} tcp dport 9100 accept comment \"node_exporter（Prometheus から）\"")
     if role == "mon":
-        lines.append(f"\t\tiifname \"wg-ops\" ip saddr {inv.ops('pc')} tcp dport 22 accept comment \"SSH（ops-pc から）\"")
+        lines.append(f"\t\tiifname \"wg-ops\" ip saddr {saddr(inv.pc_addrs())} tcp dport 22 accept comment \"SSH（ops-pc から）\"")
         lines.append("\t\tiifname { \"docker0\", \"br-*\" } tcp dport 9100 accept comment \"自分の node_exporter（Prometheus のコンテナから）\"")
     else:
         lines.append(f"\t\tiifname \"wg-ops\" ip saddr {inv.ops('mon')} tcp dport 22 accept comment \"SSH（監視ノードを踏み台に）\"")
@@ -188,7 +217,7 @@ def nft(inv, node):
             f"\t\tiifname != {{ \"wg-svc\", \"wg-ops\" }} meta l4proto tcp ct original proto-dst {TENANT_PORTS} accept comment \"テナントの RadSec（インターネットの AP から）\"",
         ]
     elif role == "mon":
-        lines.append(f"\t\tiifname \"wg-ops\" ip saddr {inv.ops('pc')} meta l4proto tcp ct original proto-dst {{ 3000, 9090, 9093 }} accept comment \"監視の画面（ops-pc から）\"")
+        lines.append(f"\t\tiifname \"wg-ops\" ip saddr {saddr(inv.pc_addrs())} meta l4proto tcp ct original proto-dst {{ 3000, 9090, 9093 }} accept comment \"監視の画面（ops-pc から）\"")
     lines += [
         "\t\tcounter drop comment \"ほかの公開ポートへの外からの接続\"",
         "\t}",
@@ -343,19 +372,24 @@ scrape_configs:
 
 
 def pull_keys(inv, node):
-    k = inv.e.get("PULL_SSH_KEY", "")
     opts = 'command="/usr/bin/rrsync -ro /srv/aka-pull",restrict'
     if node == "mon":
         # ops-pc は監視ノードを踏み台にして各ノードの pull へ入る（-W の転送は決まった宛先の 22 番だけ）
         opens = ",".join(f'permitopen="{inv.ops(n)}:22"' for n in CENTRAL + inv.edges)
         opts += ",port-forwarding," + opens
-    return f"{opts} {k}\n"
+    # ops-pc ごとに 1 行。2 台目の鍵がまだなければその行は書かない（1 台目は今までどおり書く）
+    return "".join(f"{opts} {inv.pull_key(p)}\n" for p in inv.pcs if p == inv.pcs[0] or inv.pull_key(p))
+
+
+def admin_keys(inv):
+    """作業ユーザー aka の authorized_keys（apply-host.sh の files の段が、鍵の形を確かめてから置く）。"""
+    return "".join(f"{k}\n" for k in inv.admin_keys())
 
 
 def sshd_exempt(inv, node):
     """SSH はどれも 1 つの送信元（監視ノードへは ops-pc、各ノードへは監視ノード）から届く。OpenSSH 10 の PerSourcePenalties が
     その送信元を締め出すと入口がなくなるので、nftables で絞ってある送信元だけを外す（リハーサルで分かった。docs/deployment.md §3）。"""
-    src = inv.ops("pc") if node == "mon" else inv.ops("mon")
+    src = ",".join(inv.pc_addrs()) if node == "mon" else inv.ops("mon")
     return (
         f"# deploy/bin/render が描き出した\nPerSourcePenaltyExemptList {src}\n"
         "# 相手が消えた接続を約 2 分で切る。手元の経路の nc（ops-pc の docker exec）は接続を終えても残り、\n"
@@ -403,9 +437,9 @@ def ssh_config_local(inv):
     return "\n".join(out)
 
 
-def ops_pc(inv, base):
-    out = base / "ops-pc"
-    write(out, "wg-ops.conf", wg_conf_pc(inv))
+def ops_pc(inv, base, pc):
+    out = base / f"ops-{pc}"
+    write(out, "wg-ops.conf", wg_conf_pc(inv, pc))
     nodes = CENTRAL + inv.edges + ["mon"]
     cfg = ["# ops-pc の中の pull の SSH（deploy/ops-pc/pull.sh）。deploy/bin/render が描き出した。",
            "Host aka-*", "    User pull", "    IdentityFile /state/pull_ed25519", "    IdentitiesOnly yes",
@@ -417,12 +451,12 @@ def ops_pc(inv, base):
     write(out, "nodes.list", "\n".join(nodes) + "\n")
 
 
-def wg_conf_pc(inv):
+def wg_conf_pc(inv, pc):
     prefix = ipaddress.ip_network(inv.e["OPS_NET"]).prefixlen
     return "\n".join([
         "# wg-ops（ops-pc。監視用の PC の役）。deploy/bin/render が描き出した。秘密鍵は /state/wg-ops.key",
         "[Interface]",
-        f"Address = {inv.ops('pc')}/{prefix}",
+        f"Address = {inv.ops(pc)}/{prefix}",
         "PostUp = wg set %i private-key /state/wg-ops.key",
         f"MTU = {OPS_MTU}",
         "",
@@ -455,6 +489,7 @@ def main():
         write(d, "etc/aka/tls-targets", "".join(f"{a} {b}\n" for a, b in tls_targets(inv, n)))
         write(d, "etc/aka/export.list", "".join(f"{a} {b}\n" for a, b in export_list(role)))
         write(d, "etc/aka/pull_authorized_keys", pull_keys(inv, n), 0o644)
+        write(d, "etc/aka/admin_authorized_keys", admin_keys(inv), 0o644)
         write(d, "etc/ssh/sshd_config.d/20-aka-wg.conf", sshd_exempt(inv, n))
         write(d, "etc/aka/compose-stacks", "".join(f"{x}\n" for x in compose_stacks(role)))
         write(d, "opt/aka-node/.env", f"NODE_EXPORTER_ADDR={inv.ops(n)}\n")
@@ -462,10 +497,15 @@ def main():
             write(d, "opt/aka-monitor/prometheus/prometheus.yml", prometheus(inv))
             write(d, "opt/aka-monitor/.env", f"MON_ADDR={inv.ops('mon')}\n")
         write(base / n, "env-hints.txt", env_hints(inv, n))
-    ops_pc(inv, base)
+    for p in inv.pcs:
+        ops_pc(inv, base, p)
     write(base, "ssh_config", ssh_config_local(inv))
     missing = [k for k, v in inv.e.items() if k.startswith("WG") and not v]
-    print(f"描き出した: {base}（ノード {' '.join(inv.nodes)}、ops-pc、ssh_config）")
+    missing += [f"WGOPS_PUB_{key(p)}" for p in inv.pcs if f"WGOPS_PUB_{key(p)}" not in inv.e]
+    print(f"描き出した: {base}（ノード {' '.join(inv.nodes)}、{' '.join('ops-' + p for p in inv.pcs)}、ssh_config）")
+    nokey = [p for p in inv.pcs if not inv.pull_key(p)]
+    if nokey:
+        print("pull の公開鍵がまだない ops-pc（ログとバックアップを取りに行けない）: " + " ".join(nokey))
     if missing:
         print("まだ公開鍵のないもの（bootstrap.sh の後に貼って描き直す）: " + " ".join(sorted(missing)))
 

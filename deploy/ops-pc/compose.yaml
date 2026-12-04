@@ -1,5 +1,6 @@
-# ops-pc（docs/deployment.md §11）。検証機の 2 台目の ~/aka-work/ops-pc に置く。
+# ops-pc（docs/deployment.md §11）。運用者の側の PC の ~/aka-work/ops-pc に置く。
 # state/ に WireGuard と pull の鍵（ここから出さない）と描き出した設定、data/ に取りに行ったログとバックアップ。
+# 2 台目（別の PC へ移すとき。docs/deployment.md §11.1）は、同じディレクトリの .env に OPS_PC_NAME=pc2 と書いてから起動する。
 name: ops-pc
 services:
   ops-pc:
@@ -9,6 +10,8 @@ services:
     restart: unless-stopped
     cap_add: [NET_ADMIN]
     devices: [/dev/net/tun]
+    environment:
+      OPS_PC_NAME: ${OPS_PC_NAME:-pc}
     volumes:
       - ./state:/state
       - ./data:/data

@@ -17,6 +17,6 @@ VPS への配置の部品。手順は [docs/deployment.md](../docs/deployment.md
 | `monitor/` | 監視ノードの compose（Prometheus・Alertmanager・Grafana・blackbox_exporter）、警告の規則、ダッシュボード |
 | `monitor-tests/` | 警告の規則の試験（promtool。監視ノードには写さない） |
 | `probe/` | 外形監視（AP の役の radsecproxy と eapaka_test） |
-| `ops-pc/` | 監視用の PC の役（検証機の 2 台目のコンテナ。wireguard-go、ログとバックアップの取得） |
+| `ops-pc/` | 監視用の PC の役（運用者の側の PC のコンテナ。wireguard-go、ログとバックアップの取得、取得の失敗の Slack への知らせ。別の PC へ移す手順は docs/deployment.md §11.1） |
 
 検証機でのリハーサルは [verify/deploy-rehearsal/](../verify/deploy-rehearsal/)。
