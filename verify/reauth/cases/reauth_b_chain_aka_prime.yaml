@@ -1,0 +1,13 @@
+version: 1
+name: reauth_b_chain_aka_prime
+description: EAP-AKA' でも、続けて高速再認証ができる
+identity_source: reauth
+method: aka_prime
+expect:
+  result: accept
+  auth_type: reauth
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

@@ -1,0 +1,9 @@
+version: 1
+name: reauth_rejected
+description: 保存した再認証 ID で始めても、加入者が停止中なら拒否される
+identity_source: reauth
+method: aka
+expect:
+  result: reject
+trace:
+  level: verbose

@@ -1,0 +1,54 @@
+# 実装 ②（高速再認証）: aka-radius の作業ブランチ feature/pseudonym-fast-reauth（feb18a1 の上、未コミット）に eapaka_test eb65722 のケースを流した結果。
+# 2026-12-06、手元の verify/reauth/lab.sh（RADIUS_IDENTITY_ISSUE=both、規則は既定で MUST は fail）
+# 1. eapaka_test の hostapd 向けのケース（そのまま）。reauth_2_use は EAP-Key-Name、reauth_6_cross_method は EAP-Nak を期待する（どちらも今回は入れない）
+PASS full_aka (exit 0)
+PASS full_aka_prime (exit 0)
+PASS reauth_1_issue (exit 0)
+FAIL reauth_2_use (exit 1)
+PASS reauth_3_chain_repeat (exit 0)
+PASS reauth_4_reuse_rejected (exit 0)
+PASS reauth_5_counter_too_small (exit 0)
+FAIL reauth_6_cross_method (exit 1)
+reauth_2_use: app: expect.key_name=undefined but EAP-Key-Name was "absent"
+reauth_6_cross_method: app: expect result=accept got=reject
+# 2. verify/reauth/cases のケース（エッジ a）。pseudonym_1_issue は「仮名だけ」の設定のケース（下の F で通る）
+PASS full_aka (exit 0)
+PASS full_aka_prime (exit 0)
+FAIL pseudonym_1_issue (exit 1)
+PASS pseudonym_2_use (exit 0)
+PASS pseudonym_6_unknown (exit 0)
+PASS reauth_id_unknown (exit 0)
+PASS reauth_1_issue (exit 0)
+PASS reauth_2_use (exit 0)
+PASS reauth_3_chain (exit 0)
+PASS reauth_4_reuse (exit 0)
+PASS reauth_5_counter_too_small (exit 0)
+PASS reauth_1_issue (exit 0)
+PASS reauth_6_corrupt_mac (exit 0)
+PASS reauth_7_after_failure (exit 0)
+PASS reauth_2_use (exit 0)
+PASS reauth_8_wrong_counter (exit 0)
+PASS reauth_9_issue_aka_prime (exit 0)
+PASS reauth_a_use_aka_prime (exit 0)
+PASS reauth_b_chain_aka_prime (exit 0)
+     19 conformance violations=0 fail=0 warn=0
+# 3. 場面ごと（run の名前、失敗の数、最後の認証の種類）
+# A 別のエッジ: a で受け取り b で高速再認証 / B 別のテナントのエッジ t7 ではフル認証（tenant_changed）
+a1 failures="0" auth_type=full
+a2 failures="0" auth_type=reauth
+b1 failures="0" auth_type=full
+# D 加入者を止めると文脈が消え（EXISTS 0）、再認証 ID は拒否。戻すとフル認証 / E ルールを変えると文脈が消えフル認証（no_context）、その後は高速再認証
+d1 failures="0" 
+d2 failures="0" auth_type=full
+e1 failures="0" auth_type=full
+e2 failures="0" auth_type=reauth
+# F 仮名だけの設定（保存済みの再認証 ID はフル認証 disabled）/ G 再認証 ID だけの設定 / H none（再認証 ID はフル認証、発行済みの仮名は読む）
+f1 failures="0" auth_type=full
+f2 failures="0" auth_type=full
+f3 failures="0" auth_type=full
+g1 failures="0" auth_type=full
+g2 failures="0" auth_type=reauth
+g3 failures="0" auth_type=reauth
+h0 failures="0" auth_type=full
+h1 failures="0" auth_type=full
+# C Valkey の文脈の項目: imsi・eap_type・keys（包んだ鍵）・counter・count・tenant_id・rule_index・full_auth_at。期限 86399 秒

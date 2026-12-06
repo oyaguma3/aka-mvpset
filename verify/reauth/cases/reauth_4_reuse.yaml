@@ -1,0 +1,16 @@
+version: 1
+name: reauth_4_reuse
+description: 使用済みの再認証 ID をもう一度使うと、高速再認証をせずに AT_FULLAUTH_ID_REQ で仮名を求められ、フル認証になる
+identity_source: reauth
+method: aka
+fault:
+  - { at: start, action: reuse_reauth_id }
+expect:
+  result: accept
+  auth_type: full
+  identity_requests: [fullauth]
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

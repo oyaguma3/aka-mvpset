@@ -1,0 +1,11 @@
+version: 1
+name: reauth_8_wrong_counter
+description: 高速再認証の応答のカウンターが違うと拒否される
+identity_source: reauth
+method: aka
+fault:
+  - { at: reauth_response, action: wrong_counter }
+expect:
+  result: reject
+trace:
+  level: verbose

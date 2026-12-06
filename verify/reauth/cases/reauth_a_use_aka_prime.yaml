@@ -1,0 +1,15 @@
+version: 1
+name: reauth_a_use_aka_prime
+description: EAP-AKA' の再認証 ID で高速再認証ができる（K_re から MSK を導出する）
+identity_source: reauth
+method: aka_prime
+expect:
+  result: accept
+  auth_type: reauth
+  identity_requests: []
+  next_reauth_id: present
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

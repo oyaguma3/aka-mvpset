@@ -1,0 +1,13 @@
+version: 1
+name: issue_reauth_only
+description: 再認証 ID だけを渡す設定（reauth）では、次の再認証 ID を受け取り、仮名は受け取らない
+identity_source: permanent
+method: aka
+identity_store: { reset: true }
+expect:
+  result: accept
+  auth_type: full
+  next_pseudonym: absent
+  next_reauth_id: present
+trace:
+  level: verbose

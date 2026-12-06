@@ -1,0 +1,16 @@
+version: 1
+name: reauth_5_counter_too_small
+description: 端末が AT_COUNTER_TOO_SMALL を返すと、AKA-Identity を挟まずにフル認証の Challenge が来る
+identity_source: reauth
+method: aka
+fault:
+  - { at: reauth_response, action: counter_too_small }
+expect:
+  result: accept
+  auth_type: full
+  counter_too_small_sent: true
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

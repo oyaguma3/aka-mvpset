@@ -1,0 +1,11 @@
+version: 1
+name: reauth_6_corrupt_mac
+description: 高速再認証の応答の AT_MAC を壊すと拒否される
+identity_source: reauth
+method: aka
+fault:
+  - { at: reauth_response, action: corrupt_mac }
+expect:
+  result: reject
+trace:
+  level: verbose

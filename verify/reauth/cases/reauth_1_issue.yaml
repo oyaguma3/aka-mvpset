@@ -1,0 +1,16 @@
+version: 1
+name: reauth_1_issue
+description: 永続 ID でのフル認証で、次の仮名と再認証 ID を受け取る
+identity_source: permanent
+method: aka
+identity_store: { reset: true }
+expect:
+  result: accept
+  auth_type: full
+  next_pseudonym: present
+  next_reauth_id: present
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

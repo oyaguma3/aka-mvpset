@@ -1,0 +1,13 @@
+version: 1
+name: reauth_7_after_failure
+description: 失敗した高速再認証の再認証 ID は使えず、フル認証になる（文脈は 1 回で使い切り）
+identity_source: auto
+method: aka
+expect:
+  result: accept
+  auth_type: full
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

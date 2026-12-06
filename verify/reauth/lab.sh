@@ -10,6 +10,9 @@
 #   verify/reauth/lab.sh run <名前> [ポート] [ケース...]  # eapaka_test（$WORK/bin/eapaka_test）でケースを流す。既定は a のエッジと全ケース
 #     CONFORMANCE_RULES='{ R-04: warn }' のように渡すと、eapaka_test の規則の扱いを上書きする（既知の違反を分けて見るとき）
 #   verify/reauth/lab.sh recreate  # auth・acct・admin を今のイメージで作り直す
+#   verify/reauth/lab.sh issue <none|pseudonym|reauth|both>  # 端末に渡す次の ID の設定を変えて、auth を作り直す
+#   verify/reauth/lab.sh rapi <メソッド> <パス> [本文]  # aka-radius の管理API を呼ぶ
+#   verify/reauth/lab.sh valkey <コマンド...>  # aka-radius の Valkey にコマンドを送る
 #   verify/reauth/lab.sh key <印>  # 仮名の鍵のファイルに新しい鍵を足す
 #   verify/reauth/lab.sh hup       # auth に SIGHUP を送る
 #   verify/reauth/lab.sh authlog <event_id の正規表現>  # auth のログの該当の行
@@ -210,6 +213,20 @@ recreate) # auth・acct・admin を今のイメージと .env で作り直す（
 	rc up -d --no-build --force-recreate --wait --wait-timeout 120 auth acct admin || exit 1
 	rc ps --format '{{.Service}} {{.Status}}' | grep -E '^(auth|acct|admin) '
 	;;
+issue) # <none|pseudonym|reauth|both>: 端末に渡す次の ID の設定を変えて、auth を作り直す
+	sed -i '/^RADIUS_IDENTITY_ISSUE=/d' "$R/.env"
+	echo "RADIUS_IDENTITY_ISSUE=${2:?設定}" >> "$R/.env"
+	rc up -d --no-build --force-recreate --wait --wait-timeout 120 auth || exit 1
+	rc logs --no-color auth 2> /dev/null | grep -o '"identity_issue":"[a-z]*"' | tail -1
+	;;
+rapi) # <メソッド> <パス> [本文]: aka-radius の管理API を呼ぶ
+	rapi "${2:?メソッド}" "${3:?パス}" "${4:-}"
+	echo
+	;;
+valkey) # <コマンド...>: aka-radius の Valkey にコマンドを送る
+	shift
+	rc exec -T valkey valkey-cli --no-auth-warning -a reauth-radius-valkey "$@"
+	;;
 key) # <鍵の印>: 仮名の鍵のファイルに新しい鍵を足す（最後の行の鍵で発行する。効かせるには hup）
 	rc exec -T auth aka-radius pseudonym-key gen -indicator "${2:?鍵の印}" >> "$R/pseudonym/keys" || exit 1
 	rc exec -T auth aka-radius pseudonym-key check
@@ -232,7 +249,7 @@ down)
 	docker run --rm -v "$WORK:/w" busybox:1.37.0 sh -c 'rm -rf /w/vecgen /w/radius /w/pki' 2> /dev/null
 	;;
 *)
-	echo "段は up・sub・run・recreate・key・hup・authlog・logs・down" >&2
+	echo "段は up・sub・run・recreate・issue・rapi・valkey・key・hup・authlog・logs・down" >&2
 	exit 2
 	;;
 esac

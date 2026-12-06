@@ -1,0 +1,14 @@
+version: 1
+name: reauth_falls_to_full
+description: 保存した再認証 ID で始めても、サーバーが高速再認証をしない条件（設定で止めた、別のテナントのエッジ、加入者の変更の後）ではフル認証になる
+identity_source: reauth
+method: aka
+expect:
+  result: accept
+  auth_type: full
+  identity_requests: [fullauth]
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose
