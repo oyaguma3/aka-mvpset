@@ -1,0 +1,12 @@
+version: 1
+name: recover_no_permanent_reauth
+description: 仮名を持っているときは永続 ID を返さない端末の役（EAP-AKA'）。鍵を失った後に再認証 ID で始めると、永続 ID を求められて AKA-Client-Error を返し、拒否される
+identity_source: reauth
+method: aka_prime
+eap:
+  permanent_id_policy: conservative
+expect:
+  result: reject
+  identity_requests: [fullauth, permanent]
+trace:
+  level: verbose

@@ -6,7 +6,7 @@
 #
 #   export WORK=<作業場所>（消してよい新しいディレクトリ）
 #   verify/reauth/lab.sh up        # 立てる（イメージ aka-vecgen-aka-vecgen:latest と aka-radius:<RADIUS_IMAGE_TAG> は作っておく）
-#   verify/reauth/lab.sh sub       # 試験の加入者 1 件を両側に登録する
+#   verify/reauth/lab.sh sub       # 試験の加入者 1 件を両側に登録する（IMSI=<15 桁> を渡すと、その加入者。run も同じ）
 #   verify/reauth/lab.sh run <名前> [ポート] [ケース...]  # eapaka_test（$WORK/bin/eapaka_test）でケースを流す。既定は a のエッジと全ケース
 #     CONFORMANCE_RULES='{ R-04: warn }' のように渡すと、eapaka_test の規則の扱いを上書きする（既知の違反を分けて見るとき）
 #   verify/reauth/lab.sh recreate  # auth・acct・admin を今のイメージで作り直す
@@ -17,6 +17,9 @@
 #   verify/reauth/lab.sh hup       # auth に SIGHUP を送る
 #   verify/reauth/lab.sh authlog <event_id の正規表現>  # auth のログの該当の行
 #   verify/reauth/lab.sh logs      # aka-radius の event_id の数
+#   verify/reauth/lab.sh backup <radius|vecgen> <出力のファイル>  # ノードの scripts/backup-valkey.sh で Valkey の写しを取る
+#   verify/reauth/lab.sh restore <radius|vecgen> <写しのファイル> # ノードの scripts/restore-valkey.sh で Valkey を戻し、起動し直す
+#   verify/reauth/lab.sh rc <引数...>・vc <引数...>  # aka-radius・aka-vecgen の compose（この検証環境のプロジェクト）をそのまま呼ぶ
 #   verify/reauth/lab.sh down      # 片付ける
 #   verify/reauth/lab.sh probe-check  # 立てて、外形監視と同じ認証（永続 ID のフル認証）が規則の違反なしで通ることを確かめる（束を作る CI が呼ぶ）
 # RADIUS_SRC（既定は versions.env の RADIUS_REF の git archive）にディレクトリを渡すと、その作業ツリーの deployments/ を使う。
@@ -33,7 +36,8 @@ RADIUS_IMAGE_TAG=${RADIUS_IMAGE_TAG:-${RADIUS_REF:0:7}}
 # AKA_SRC は、aka-vecgen・aka-radius・eapaka_test のリポジトリを置いたディレクトリ（束を作る CI は、取り出した先を渡す）
 AKA_SRC=${AKA_SRC:-$HOME/projects}
 EAPAKA_TEST_SRC=${EAPAKA_TEST_SRC:-$AKA_SRC/eapaka_test}
-IMSI=440109999200001
+# 加入者は IMSI で変えられる（規模と復旧の台本 scale.sh・recover.sh が、ほかの加入者の登録と認証に使う。鍵は同じ試験の値）
+IMSI=${IMSI:-440109999200001}
 KI=00112233445566778899aabbccddeeff
 OPC=ffeeddccbbaa99887766554433221100
 REALM=wlan.mnc010.mcc440.3gppnetwork.org
@@ -259,13 +263,37 @@ logs)
 		rc logs --no-color "$svc" 2> /dev/null | grep -oE '"event_id":"[A-Z_]+"' | sort | uniq -c | sort -rn | head -20
 	done
 	;;
+backup | restore) # <radius|vecgen> <ファイル>: ノードのバックアップと戻しの台本（scripts/backup-valkey.sh・restore-valkey.sh）を動かす
+	# 台本は素の docker compose を呼ぶので、この検証環境のプロジェクトと重ね合わせを COMPOSE_PROJECT_NAME・COMPOSE_FILE で渡す
+	# （渡さないと、ディレクトリの名前のプロジェクト（ほかの環境のボリューム）を見に行く）
+	f=${3:?ファイル}
+	case $f in /*) ;; *) f=$PWD/$f ;; esac
+	case ${2:?radius か vecgen} in
+	radius) dir=$R scripts=../scripts project=reauthradius files=docker-compose.yml:docker-compose.aka-av.yml:$T/compose.radius.yaml ;;
+	vecgen) dir=$V scripts=scripts project=reauthvecgen files=compose.yaml:$T/compose.vecgen.yaml ;;
+	*) echo "radius か vecgen" >&2 && exit 2 ;;
+	esac
+	(cd "$dir" && COMPOSE_PROJECT_NAME=$project COMPOSE_FILE=$files "$scripts/$1-valkey.sh" "$f") || exit 1
+	if [ "$1" = restore ]; then
+		# 戻しの台本はアプリと Valkey を止めたままにするので、起動し直す
+		if [ "$2" = radius ]; then rc up -d --no-build --wait --wait-timeout 180 > /dev/null 2>&1 || exit 1; else vc up -d --no-build --wait --wait-timeout 120 > /dev/null 2>&1 || exit 1; fi
+	fi
+	;;
+rc) # aka-radius の compose をそのまま呼ぶ（規模と復旧の台本が使う）
+	shift
+	rc "$@"
+	;;
+vc) # aka-vecgen の compose をそのまま呼ぶ
+	shift
+	vc "$@"
+	;;
 down)
 	rc down -v 2>&1 | tail -1
 	vc down -v 2>&1 | tail -1
 	docker run --rm -v "$WORK:/w" busybox:1.37.0 sh -c 'rm -rf /w/vecgen /w/radius /w/pki' 2> /dev/null
 	;;
 *)
-	echo "段は up・sub・run・recreate・issue・rapi・valkey・key・hup・authlog・logs・down" >&2
+	echo "段は up・sub・run・probe-check・recreate・issue・rapi・valkey・key・hup・authlog・logs・backup・restore・rc・vc・down" >&2
 	exit 2
 	;;
 esac

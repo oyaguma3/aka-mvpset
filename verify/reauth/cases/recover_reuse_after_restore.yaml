@@ -1,0 +1,14 @@
+version: 1
+name: recover_reuse_after_restore
+description: 参考。Valkey を写しに戻した後に、写しの後で使い終えた再認証 ID をもう一度使う（写しの時点の文脈が戻っているので、高速再認証になる）
+identity_source: reauth
+method: aka
+fault:
+  - { at: start, action: reuse_reauth_id }
+expect:
+  result: accept
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

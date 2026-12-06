@@ -1,0 +1,104 @@
+# 規模（確認事項 SR2〜SR4）: verify/reauth/scale.sh all の出力。2026-12-07 00:01〜00:03、手元の verify/reauth/lab.sh で立てたばかりの検証環境（WSL2 の Docker）
+# 組み合わせ: aka-radius 4f08a70（イメージ aka-radius:4f08a70。RADIUS_IDENTITY_ISSUE=both、ほかは既定 = 高速再認証は 32 回・24 時間）、aka-vecgen 42f5f5d、
+#   Valkey 9.1.2（aka-radius の compose のまま: appendonly yes・appendfsync everysec・maxmemory 1gb・save は既定）、eapaka_test eb65722
+#
+# まとめ
+#   実物の文脈 1 件（加入者 200 人を 1 人ずつフル認証。EAP-AKA 100・EAP-AKA' 100）:
+#     reauth:<再認証 ID>（Hash）  EAP-AKA 676 バイト・EAP-AKA' 753 バイト（MEMORY USAGE。8 項目。keys（包んだ鍵の base64）が 108・146 文字で、
+#                                  Valkey の hash-max-listpack-value（64）より長いので、Hash は hashtable の作りになる）
+#     reauth:imsi:<IMSI>（String）80 バイト（値は再認証 ID の 23 文字）
+#     reauth:index（Sorted Set） 1 要素あたり約 77 バイト（20 万件のとき。要素は IMSI、スコアは期限）
+#     期限はどちらのキーも 24 時間（200 人の認証の後に読んだ残りが 86,384〜86,399 秒）
+#   20 万件（実物と同じ形を Lua で作った。作った 1 件の MEMORY USAGE・項目の名前・値の長さは実物と同じ。EAP-AKA と EAP-AKA' を半々）:
+#     used_memory      2.1 → 170.3 MiB（増分 168.3 MiB = 176.5 MB。1 件あたり 882 バイト）。Valkey を起動し直した後は 168.4 MiB
+#     used_memory_rss  13.4 → 206.4 MiB（増分 193.0 MiB。作った直後は Lua の分を含む）。起動し直した後は 183.6 MiB
+#     キーの数         1,212 → 401,212
+#     スナップショット（RDB）67.9 MiB、AOF は書き直した後 67.9 MiB（作った直後は、書き直す前のコマンドの並びで 120.4 MiB）
+#     scripts/backup-valkey.sh 3.1 秒（fork 2.4 ミリ秒、書き込みの写し 1.3 MiB）
+#     Valkey の起動し直しの読み込み 1.56 秒（Valkey のログ「DB loaded from append only file」。止めて PING に応えるまでは 4.3 秒）
+#     管理API GET /status 5 ミリ秒前後（5 回で 4.6〜25.5 ミリ秒）、reauthContextCount は 200,200（実物 200 ＋ 作った 200,000）
+#     20 万件あるままで、実物の端末の役（加入者 1 番）の高速再認証が通る（REAUTH_SUCCESS）
+#     参考: scripts/restore-valkey.sh でスナップショットから戻して auth・acct・admin が起動し終えるまで 22.1 秒
+#   判定（SR4）: VPS の規模の試験の実測（概要 §20.6。aka-radius の Valkey の used_memory は、加入者 20 万で 94 MiB、24 時間のセッション約 27 万件があるときの最大 230 MiB）に足す
+#     94 ＋ 168.3 ＝ 262.3 MiB（275 MB）、230 ＋ 168.3 ＝ 398.3 MiB（418 MB。maxmemory 1 GB の 39%）。基準の 700 MB（1 GB の 70% の目安）以内 → 合格
+#
+# 気づいたこと
+#   - 机上の概算（加入者 20 万件で 100〜140 MB）より大きい（実測 176.5 MB）。Hash が hashtable の作りになるため（1 件 676・753 バイト）
+#   - Valkey のスナップショットや AOF の書き直しの子プロセスがある間に置かれた Hash は、MEMORY USAGE が 64 バイト小さい（612・689 バイト）。Valkey を起動し直すと
+#     676・753 バイトにそろう。そろえて測るために、作る間だけ自動のスナップショットと AOF の自動の書き直しを止めた（作った後に戻した。子プロセス 0）。
+#     止めずに作った 1 回目（途中で子プロセスが走り、一部が小さいほうになった）は、増分 165.8 MiB だった
+#   - 全部が EAP-AKA' なら、1 件あたり約 39 バイト（20 万件で約 7 MiB）増える（計算）。高速再認証を重ねると counter・count の桁が増えるが、数バイト
+#   - 作った文脈の IMSI（4401088 で始まる）は加入者として登録していない。鍵は長さだけを合わせた乱数で、開けない（数と大きさだけの確かめ）
+#   - 手元の PC での時間なので、VPS では変わる（バックアップ・読み込み・戻しは、加入者 20 万とセッションの分も足される）
+#
+== subs: 加入者 200 人を両側に登録する
+登録できた（か登録済みの）加入者: 200 / 200
+== auth: 1 人ずつ永続 ID のフル認証（奇数番は EAP-AKA、偶数番は EAP-AKA'）
+フル認証が通った（仮名と再認証 ID を受け取った）: 200 / 200
+auth のログ: REAUTH_ISSUED 200、WARN・ERROR 0
+== one: 実物の文脈 1 件の大きさ（加入者 200 人の分）
+EAP-AKA: 100 件
+  reauth:<再認証 ID>（Hash。キーの名前 30 文字、作り ['hashtable']）: MEMORY USAGE 676 バイト、期限の残り 86384〜86399 秒
+    項目=値の長さ: imsi=15 eap_type=2 keys=108 counter=1 count=1 tenant_id=2 rule_index=1 full_auth_at=10
+  reauth:imsi:<IMSI>（String。キーの名前 27 文字、値 23 文字、作り ['embstr']）: MEMORY USAGE 80 バイト、期限の残り 86384〜86399 秒
+  索引 reauth:index にある: 100 件
+EAP-AKA': 100 件
+  reauth:<再認証 ID>（Hash。キーの名前 30 文字、作り ['hashtable']）: MEMORY USAGE 753 バイト、期限の残り 86384〜86399 秒
+    項目=値の長さ: imsi=15 eap_type=2 keys=146 counter=1 count=1 tenant_id=2 rule_index=1 full_auth_at=10
+  reauth:imsi:<IMSI>（String。キーの名前 27 文字、値 23 文字、作り ['embstr']）: MEMORY USAGE 80 バイト、期限の残り 86384〜86399 秒
+  索引 reauth:index にある: 100 件
+索引 reauth:index: 要素 200、作り skiplist、MEMORY USAGE 16160 バイト
+設定: hash-max-listpack-value 64（値がこれより長い項目があると、Hash は hashtable の作りになる）
+== fill: 実物と同じ形の文脈を 200000 件作る
+before: used_memory 2.1 MiB、used_memory_rss 13.4 MiB、キー 1212
+作った: 200000 件、17.03 秒
+after: used_memory 170.3 MiB、used_memory_rss 206.4 MiB、キー 401212
+作る間に走った子プロセス（スナップショット・AOF の書き直し）: 0
+設定を戻した: save "3600 1 300 100 60 10000"、auto-aof-rewrite-percentage 100
+== check: 作った文脈と実物の突き合わせ
+EAP-AKA: 10 件
+  reauth:<再認証 ID>（Hash。キーの名前 30 文字、作り ['hashtable']）: MEMORY USAGE 676 バイト、期限の残り 86380〜86397 秒
+    項目=値の長さ: imsi=15 eap_type=2 keys=108 counter=1 count=1 tenant_id=2 rule_index=1 full_auth_at=10
+  reauth:imsi:<IMSI>（String。キーの名前 27 文字、値 23 文字、作り ['embstr']）: MEMORY USAGE 80 バイト、期限の残り 86380〜86397 秒
+  索引 reauth:index にある: 10 件
+EAP-AKA': 10 件
+  reauth:<再認証 ID>（Hash。キーの名前 30 文字、作り ['hashtable']）: MEMORY USAGE 753 バイト、期限の残り 86380〜86397 秒
+    項目=値の長さ: imsi=15 eap_type=2 keys=146 counter=1 count=1 tenant_id=2 rule_index=1 full_auth_at=10
+  reauth:imsi:<IMSI>（String。キーの名前 27 文字、値 23 文字、作り ['embstr']）: MEMORY USAGE 80 バイト、期限の残り 86380〜86397 秒
+  索引 reauth:index にある: 10 件
+PASS EAP-AKA: 作った文脈の MEMORY USAGE（Hash と IMSI のキー）と、項目の名前・値の長さが、実物と同じ
+PASS EAP-AKA': 作った文脈の MEMORY USAGE（Hash と IMSI のキー）と、項目の名前・値の長さが、実物と同じ
+== measure: 作った後のメモリーとファイルの大きさ
+索引 reauth:index: 要素 200200、作り skiplist、MEMORY USAGE 15349984 バイト
+AOF（/data/appendonlydir）: 作る前 0.8 MiB、作った直後 120.4 MiB（書き直す前。コマンドの並びのまま）
+AOF: 書き直した後 67.9 MiB
+メモリーの細目: dataset 151.6 MiB、overhead 17.2 MiB、断片化の比 1.14、maxmemory 1024.0 MiB
+== backup: scripts/backup-valkey.sh
+バックアップ: 3.07 秒、スナップショット 67.9 MiB（71210549 バイト）
+  スナップショットを書く間の fork: 2437 マイクロ秒、書き込みの写し（COW）: 1.3 MiB
+== restart: Valkey を起動し直して、読み込みの時間を見る
+起動し直しを始めてから PING に応えるまで: 4.30 秒（止める時間を含む）
+  Valkey のログ: Reading RDB base file on AOF loading...
+  Valkey のログ: Done loading RDB, keys loaded: 401212, keys expired: 0, all fields expired hashes: 0.
+  Valkey のログ: DB loaded from base file appendonly.aof.3.base.rdb: 1.556 seconds
+  Valkey のログ: DB loaded from append only file: 1.557 seconds
+restarted: used_memory 168.4 MiB、used_memory_rss 183.6 MiB、キー 401212
+== status: 管理API GET /status
+応答の時間（5 回。秒）: 0.004590 0.005229 0.005048 0.005279 0.025533 
+reauthContextCount: 200200（実物 200 ＋ 作った 200000）
+== reauth: 実物の端末の役（加入者 1 番。EAP-AKA）の高速再認証
+exit 0 failures=0 auth_type=reauth
+auth のログ: REAUTH_SUCCESS 1
+== restore（参考）: scripts/restore-valkey.sh でスナップショットから戻す
+戻して auth・acct・admin が起動し終えるまで: 22.15 秒、キー 401212、reauthContextCount 200200
+== sum: まとめ
+作った文脈: 200000 件（17.0 秒）。キーの数 1212 → 401212
+used_memory: 2.1 → 170.3 MiB（増分 168.3 MiB。1 件あたり 882 バイト）
+used_memory_rss: 13.4 → 206.4 MiB（増分 193.0 MiB）
+起動し直した後: used_memory 168.4 MiB（作る前との差 166.3 MiB）、used_memory_rss 183.6 MiB
+索引 reauth:index: 14.6 MiB（200200 要素。1 要素あたり 77 バイト）
+スナップショット（RDB）: 67.9 MiB、AOF（書き直した後）: 67.9 MiB、AOF（作った直後）: 120.4 MiB
+バックアップの台本: 3.1 秒、起動し直しの読み込み（Valkey のログ）: 1.557 秒、起動し直して PING まで: 4.3 秒、戻しの台本（参考）: 22.1 秒
+VPS の実測 94 MiB（加入者 20 万だけ）＋ 文脈の増分 168.3 MiB ＝ 262.3 MiB（275 MB。maxmemory 1 GB の 26%）
+VPS の実測 230 MiB（セッション約 27 万件があるときの最大）＋ 文脈の増分 168.3 MiB ＝ 398.3 MiB（418 MB。maxmemory 1 GB の 39%）
+合格: 基準は 700 MB（668 MiB。maxmemory 1 GB の 70% の目安）以内

@@ -1,0 +1,156 @@
+# 復旧の場面（確認事項 SR5 の R1〜R5）: verify/reauth/recover.sh all の出力。2026-12-06 23:54〜23:58、手元の verify/reauth/lab.sh で立てたばかりの検証環境
+# 組み合わせ: aka-radius 4f08a70（イメージ aka-radius:4f08a70。RADIUS_IDENTITY_ISSUE=both、ほかは既定）、aka-vecgen 42f5f5d（aka-vecgen-aka-vecgen:latest）、
+#   Valkey 9.1.2、eapaka_test eb65722（規則は既定で MUST は fail）。バックアップと戻しは、各ノードの scripts/backup-valkey.sh・restore-valkey.sh（lab.sh の backup・restore の段）
+# 端末の役: A は IMSI 440109999200001（EAP-AKA。永続 ID を求められたら返す = permanent_id_policy: always）、
+#   B は IMSI 440109999200002（EAP-AKA'。仮名を持っているときは永続 ID を返さない = conservative。R4 だけ）。端末の役が持つ仮名と再認証 ID は、サーバーの側を戻しても変わらない
+# 各行の（exit … failures=… auth_type=…）は eapaka_test の終了コード・ケースの期待との違いの数・行われた認証の種類。字下げの行は、その間の auth のログの event_id と項目（ID と IMSI の値は出していない）
+#
+# まとめ（どれも期待どおり。FAIL 0）
+#   R1 Valkey を戻すと、写しの後に置いた文脈はない。再認証 ID で始めると REAUTH_FALLBACK（reason: no_context）→ 仮名か永続 ID を求める → 仮名を読めて（PSEUDONYM_ACCEPTED）フル認証で通る。再同期なし
+#   R2 文脈のある写しに戻すと、写しの時点の文脈（古い再認証 ID）が戻る。端末の新しい再認証 ID は no_context でフル認証になり、そのフル認証で古い文脈は消えて、その IMSI の文脈は 1 つになる
+#      参考: 写しの後に使い終えた再認証 ID は、戻すと文脈ごと戻るので、もう一度使うと高速再認証が通る（同じカウンターの値がもう一度使われる。NONCE_S は毎回新しい）。
+#            実物の端末は使い終えた ID を持たないので、この道は端末の役に注入して作った（eapaka_test の fault: reuse_reauth_id）
+#   R3 両方の Valkey のボリュームと鍵のファイルを消し、鍵のファイルの写しと両方の Valkey の写しから戻すと、写しの後に受け取った仮名でもフル認証で通る。
+#      aka-vecgen の SQN が写しの時点に戻るので、再同期（EAP_RESYNC_CHALLENGE）が 1 回起きる。消してから戻して起動し終えるまで 65 秒（加入者 2 人の小さなデータ）
+#   R4 鍵のファイルを新しい鍵（別の印）だけにすると、前の鍵で包んだ文脈は開けず（REAUTH_FALLBACK の reason: unreadable）、前の鍵の仮名は読めない（PSEUDONYM_UNREADABLE の reason: unknown_key）。
+#      A は永続 ID を返してフル認証で通り、新しい鍵の仮名と文脈を受け取る。B は AT_PERMANENT_ID_REQ に AKA-Client-Error を返して拒否される:
+#      WARN EAP_CLIENT_ERROR（requested: permanent_id、error_code: 0、imsi は空、identity は B が出した ID、nas_identifier）。EAP_IDENTITY_INVALID は出ない
+#      （再認証 ID で始めても、仮名で始めても同じ）。前の鍵の行を写しから戻して読み直させると、B は持っていた仮名で通る（PSEUDONYM_ACCEPTED の key_indicator が前の鍵の印）
+#   R5 both のまま鍵のファイルがないと、auth は ERROR PSEUDONYM_KEYS_LOAD_ERR（required: true、error は「no such file or directory」）を出して終了コード 1 で終わり、
+#      restart: always で起動と終了を繰り返す（compose の up --wait は失敗で終わる）。その間、認証の要求には応答がない。acct は起動する（INFO PSEUDONYM_KEYS_NONE）。
+#      鍵のファイルを戻して作り直すと起動し、認証が通る
+#
+== prep: 加入者 A・B を両側に登録する（登録済みなら 409）
+aka-vecgen 201
+aka-radius 201
+aka-vecgen 201
+aka-radius 201
+"identity_issue":"both"
+== R1: バックアップの後に受け取った仮名と再認証 ID を持つ端末と、Valkey を戻した aka-radius
+PASS R1 aka-radius の Valkey の写しを取った
+PASS R1 写しの後: A が永続 ID のフル認証で仮名と再認証 ID を受け取る（exit 0 failures=0 auth_type=full）
+PASS R1 戻す前: A の文脈がある
+PASS R1 aka-radius の Valkey だけを戻した。A の文脈はない
+PASS R1 A が再認証 ID で始めると、仮名か永続 ID を求められ、フル認証で通る（exit 0 failures=0 auth_type=full）
+PASS R1 ログ: REAUTH_FALLBACK の reason が no_context
+PASS R1 ログ: 仮名を読めた（PSEUDONYM_ACCEPTED）
+PASS R1 ログ: 再同期は起きない（aka-vecgen は戻していない）
+    INFO SOURCES_LOADED count=1
+    INFO PSEUDONYM_KEYS_LOADED issuing_indicator=1 count=1
+    INFO REAUTH_FALLBACK reason=no_context
+    INFO EAP_FULLAUTH_ID_REQUESTED identity_type=reauth eap_type=23
+    INFO EAP_IDENTITY_MISMATCH 
+    INFO PSEUDONYM_ACCEPTED key_indicator=1
+    INFO PSEUDONYM_ISSUED key_indicator=1
+    INFO REAUTH_ISSUED counter=1 reauth_count=0
+    INFO AUTH_SUCCESS 
+== R2: 文脈を持った状態の写しに戻すと、古い文脈が戻る。次のフル認証で置き換わる
+PASS R2 写しの前: A の文脈がある
+PASS R2 写しの後: 高速再認証 1 回目（exit 0 failures=0 auth_type=reauth）
+PASS R2 写しの後: 高速再認証 2 回目（exit 0 failures=0 auth_type=reauth）
+PASS R2 戻す前: A の再認証 ID は写しのときと違う
+PASS R2 戻した後: 写しのときの文脈が戻っている（IMSI のキーと文脈）
+PASS R2 戻した後: 端末が持つ新しい再認証 ID の文脈はない
+PASS R2 A が新しい再認証 ID で始めると、フル認証で通る（exit 0 failures=0 auth_type=full）
+PASS R2 ログ: REAUTH_FALLBACK の reason が no_context
+PASS R2 フル認証の後: 戻っていた古い文脈は消えている
+PASS R2 フル認証の後: A の文脈は新しい 1 つだけ（IMSI のキー・索引も）
+PASS R2 その次は高速再認証で通る（exit 0 failures=0 auth_type=reauth）
+    INFO SOURCES_LOADED count=1
+    INFO PSEUDONYM_KEYS_LOADED issuing_indicator=1 count=1
+    INFO REAUTH_FALLBACK reason=no_context
+    INFO EAP_FULLAUTH_ID_REQUESTED identity_type=reauth eap_type=23
+    INFO EAP_IDENTITY_MISMATCH 
+    INFO PSEUDONYM_ACCEPTED key_indicator=1
+    INFO PSEUDONYM_ISSUED key_indicator=1
+    INFO REAUTH_ISSUED counter=1 reauth_count=0
+    INFO AUTH_SUCCESS 
+    INFO REAUTH_STARTED eap_type=23 counter=1 reauth_count=0
+    INFO REAUTH_ISSUED counter=2 reauth_count=1
+    INFO REAUTH_SUCCESS 
+INFO R2 参考: 写し → 高速再認証 1 回（exit 0 failures=0 auth_type=reauth）→ 戻す → 使い終えた再認証 ID をもう一度使う: exit 0 failures=0 auth_type=reauth
+    INFO REAUTH_STARTED eap_type=23 counter=2 reauth_count=1
+    INFO REAUTH_ISSUED counter=3 reauth_count=2
+    INFO REAUTH_SUCCESS 
+== R3: データ面を作り直す（両方の Valkey のボリュームと鍵のファイルを消して、写しから戻す）
+PASS R3 両方の Valkey の写しと、鍵のファイルの写しを取った
+PASS R3 写しの後: A が仮名でフル認証を 1 回進める（aka-vecgen の SQN が進み、A は次の仮名を持つ。exit 0 failures=0 auth_type=full）
+PASS R3 両方の compose を down -v で消した（Valkey のボリュームがない）。鍵のファイルも消した
+PASS R3 鍵のファイルを写しから戻し、空の Valkey で両方を起動した（加入者 0）
+    消した後、鍵のファイルを置いてから両方を戻して起動し終えるまで 65 秒
+PASS R3 両方を戻した（aka-radius の加入者 2・RADIUS クライアント 3）
+PASS R3 auth・acct が鍵のファイルを読んだ（PSEUDONYM_KEYS_LOADED）
+PASS R3 A が持っている仮名（写しの後に受け取ったもの）で始めると、フル認証で通る（exit 0 failures=0 auth_type=full）
+PASS R3 ログ: 仮名を読めた（PSEUDONYM_ACCEPTED）
+    再同期（EAP_RESYNC_CHALLENGE）の回数: 1
+PASS R3 その次は高速再認証で通る（exit 0 failures=0 auth_type=reauth）
+    INFO PSEUDONYM_ACCEPTED key_indicator=1
+    INFO PSEUDONYM_ISSUED key_indicator=1
+    INFO PSEUDONYM_ISSUED key_indicator=1
+    INFO EAP_RESYNC_CHALLENGE 
+    INFO REAUTH_ISSUED counter=1 reauth_count=0
+    INFO AUTH_SUCCESS 
+    INFO REAUTH_STARTED eap_type=23 counter=1 reauth_count=0
+    INFO REAUTH_ISSUED counter=2 reauth_count=1
+    INFO REAUTH_SUCCESS 
+== R4: 鍵を失って、新しい鍵（別の印）で始める
+PASS R4 前の鍵で: A がフル認証で仮名と再認証 ID を受け取る（exit 0 failures=0 auth_type=full）
+PASS R4 前の鍵で: B がフル認証で仮名と再認証 ID を受け取る（exit 0 failures=0 auth_type=full）
+PASS R4 鍵のファイルを新しい鍵（印 2）だけにして、auth と acct に読み直させた
+    PSEUDONYM_KEYS_RELOADED（auth と acct）: 2
+== R4-1: 永続 ID を返さない端末の役 B が、再認証 ID で始める
+PASS R4 B は拒否される（exit 0 failures=0 auth_type=-）
+PASS R4 ログ: 文脈を開けない（REAUTH_FALLBACK の reason が unreadable）
+PASS R4 ログ: 仮名を読めない（PSEUDONYM_UNREADABLE の reason が unknown_key）
+PASS R4 ログ: EAP_CLIENT_ERROR の requested が permanent_id
+    INFO REAUTH_FALLBACK reason=unreadable
+    INFO EAP_FULLAUTH_ID_REQUESTED identity_type=reauth eap_type=50
+    INFO EAP_IDENTITY_MISMATCH 
+    INFO PSEUDONYM_UNREADABLE reason=unknown_key
+    INFO EAP_PERMANENT_ID_REQUESTED identity_type=pseudonym eap_type=50
+    WARN EAP_CLIENT_ERROR requested=permanent_id error_code=0
+== R4-2: 同じ B が、仮名で始める
+PASS R4 B は拒否される（exit 0 failures=0 auth_type=-）
+PASS R4 ログ: PSEUDONYM_UNREADABLE の reason が unknown_key
+PASS R4 ログ: EAP_CLIENT_ERROR の requested が permanent_id
+    EAP_IDENTITY_INVALID の数: 0
+    INFO PSEUDONYM_UNREADABLE reason=unknown_key
+    INFO EAP_PERMANENT_ID_REQUESTED identity_type=pseudonym eap_type=50
+    WARN EAP_CLIENT_ERROR requested=permanent_id error_code=0
+== R4-3: 永続 ID を返す端末の役 A が、再認証 ID で始める
+PASS R4 A は、仮名か永続 ID、次に永続 ID を求められ、永続 ID のフル認証で通る（exit 0 failures=0 auth_type=full）
+PASS R4 ログ: REAUTH_FALLBACK の reason が unreadable
+PASS R4 ログ: PSEUDONYM_UNREADABLE の reason が unknown_key
+PASS R4 ログ: 新しい鍵（印 2）で次の仮名を渡した
+    INFO REAUTH_FALLBACK reason=unreadable
+    INFO EAP_FULLAUTH_ID_REQUESTED identity_type=reauth eap_type=23
+    INFO EAP_IDENTITY_MISMATCH 
+    INFO PSEUDONYM_UNREADABLE reason=unknown_key
+    INFO EAP_PERMANENT_ID_REQUESTED identity_type=pseudonym eap_type=23
+    INFO PSEUDONYM_ISSUED key_indicator=2
+    INFO REAUTH_ISSUED counter=1 reauth_count=0
+    INFO AUTH_SUCCESS 
+PASS R4 A のその次は高速再認証で通る（新しい鍵で包んだ文脈。exit 0 failures=0 auth_type=reauth）
+== R4-4: 前の鍵の行を写しから戻す（新しい鍵を最後の行に残す）と、B は持っていた仮名で通る
+PASS R4 鍵のファイルを 2 行（発行は印 2）にして読み直させた
+PASS R4 B が前の鍵の仮名で始めると、フル認証で通る（exit 0 failures=0 auth_type=full）
+PASS R4 ログ: PSEUDONYM_ACCEPTED の key_indicator が前の鍵の印 1
+    INFO SOURCES_RELOADED count=1
+    INFO PSEUDONYM_KEYS_RELOADED issuing_indicator=2 count=2
+    INFO PSEUDONYM_ACCEPTED key_indicator=1
+    INFO PSEUDONYM_ISSUED key_indicator=2
+    INFO REAUTH_ISSUED counter=1 reauth_count=0
+    INFO AUTH_SUCCESS 
+== R5: 発行の設定が both のまま、鍵のファイルがない
+PASS R5 auth は起動しない（compose の --wait が失敗で終わる。終了コード 1）
+    auth のコンテナ: status=restarting exit=1 restarts=4（restart: always なので、終了と起動を繰り返す）
+PASS R5 acct は鍵のファイルがなくても起動する（status=running health=healthy）
+    auth: INFO None 「auth起動開始」 ×6
+    auth: INFO SOURCES_LOADED 「取得先の登録簿を読み込んだ」 ×6
+    auth: ERROR PSEUDONYM_KEYS_LOAD_ERR 「仮名の鍵の読み込み失敗」 required=True error=open /etc/aka-radius/pseudonym/keys: no such file or directory ×6
+    acct: 1 "event_id":"PSEUDONYM_KEYS_NONE"
+PASS R5 auth が動いていない間、端末の認証は応答がなく失敗する（exit 2 failures=0 auth_type=-）
+PASS R5 鍵のファイルを戻すと auth が起動する
+PASS R5 ログ: auth が鍵を読んだ（PSEUDONYM_KEYS_LOADED）
+PASS R5 A が永続 ID のフル認証で通る（exit 0 failures=0 auth_type=full）
+== FAIL の数: 0

@@ -1,0 +1,16 @@
+version: 1
+name: recover_reauth_lost_key
+description: 鍵のファイルを新しい鍵だけにした後に、保存した再認証 ID で始めると、文脈を開けず、仮名も読めず、永続 ID を求められてフル認証になる
+identity_source: reauth
+method: aka
+expect:
+  result: accept
+  auth_type: full
+  identity_requests: [fullauth, permanent]
+  next_pseudonym: present
+  next_reauth_id: present
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose
