@@ -10,7 +10,7 @@
   "panels": [
     {
       "type": "timeseries",
-      "title": "認証の成功と拒否（1 秒あたり）",
+      "title": "認証の成功と拒否（1 秒あたり。フル認証と高速再認証は別）",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -30,13 +30,18 @@
       "targets": [
         {
           "expr": "aka:auth_success:rate5m",
-          "legendFormat": "成功",
+          "legendFormat": "フル認証の成功",
           "refId": "A"
         },
         {
           "expr": "aka:auth_reject:rate5m",
           "legendFormat": "拒否",
           "refId": "B"
+        },
+        {
+          "expr": "aka:reauth_success:rate5m",
+          "legendFormat": "高速再認証の成功",
+          "refId": "C"
         }
       ],
       "description": "AUTH_SUCCESS と、aka-radius の D-04 で結果が Reject になる event_id の合計（記録の規則 aka:auth_reject:rate5m）。5 分の平均"
@@ -381,6 +386,75 @@
         }
       ],
       "description": "ファイルへの出力の誤り・捨てた行が増えると、ログ（と数）が欠ける。up が 0 なら数を取れていない（警告 KpiScrapeFailed）"
+    },
+    {
+      "type": "timeseries",
+      "title": "高速再認証をせずフル認証にした理由（1 秒あたり）",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (reason) (rate(aka_auth_log_events_total{event_id=\"REAUTH_FALLBACK\"}[5m]))",
+          "legendFormat": "{{reason}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (reason) (rate(aka_auth_log_events_total{event_id=\"REAUTH_FAILED\"}[5m]))",
+          "legendFormat": "応答の誤り: {{reason}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "仮名と ID の要求（1 秒あたり）",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (event_id) (rate(aka_auth_log_events_total{event_id=~\"PSEUDONYM_ISSUED|PSEUDONYM_ACCEPTED|REAUTH_ISSUED\"}[5m]))",
+          "legendFormat": "{{event_id}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (reason) (rate(aka_auth_log_events_total{event_id=\"PSEUDONYM_UNREADABLE\"}[5m]))",
+          "legendFormat": "仮名を読めない: {{reason}}",
+          "refId": "B"
+        },
+        {
+          "expr": "sum by (event_id) (rate(aka_auth_log_events_total{event_id=~\"EAP_PERMANENT_ID_REQUESTED|EAP_FULLAUTH_ID_REQUESTED|EAP_IDENTITY_ENCRYPTED\"}[5m]))",
+          "legendFormat": "{{event_id}}",
+          "refId": "C"
+        }
+      ]
     }
   ]
 }

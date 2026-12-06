@@ -142,7 +142,36 @@ tests:
           - labels: 'aka:auth_success:rate5m'
             value: 1
 
-  # 記録の規則: 拒否が 1 件もないときは、成功を数えていれば 0。
+  # 記録の規則: 高速再認証の成功はフル認証の成功と別に数え、応答の誤り（REAUTH_FAILED）は拒否に数える。
+  - interval: 30s
+    input_series:
+      - series: 'aka_auth_log_events_total{event_id="AUTH_SUCCESS",level="INFO"}'
+        values: '0+30x20'
+      - series: 'aka_auth_log_events_total{event_id="REAUTH_SUCCESS",level="INFO"}'
+        values: '0+60x20'
+      - series: 'aka_auth_log_events_total{event_id="REAUTH_FAILED",level="WARN",reason="mac"}'
+        values: '0+3x20'
+      - series: 'aka_auth_log_events_total{event_id="REAUTH_FALLBACK",level="INFO",reason="no_context"}'
+        values: '0+6x20'
+    promql_expr_test:
+      - expr: aka:auth_success:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'aka:auth_success:rate5m'
+            value: 1
+      - expr: aka:reauth_success:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'aka:reauth_success:rate5m'
+            value: 2
+      # フル認証へ落としただけ（REAUTH_FALLBACK）は拒否ではない
+      - expr: aka:auth_reject:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'aka:auth_reject:rate5m'
+            value: 0.1
+
+  # 記録の規則: 拒否が 1 件もないときは、成功を数えていれば 0。高速再認証が 1 件もないときも 0。
   - interval: 30s
     input_series:
       - series: 'aka_auth_log_events_total{event_id="AUTH_SUCCESS",level="INFO"}'
@@ -152,4 +181,9 @@ tests:
         eval_time: 10m
         exp_samples:
           - labels: 'aka:auth_reject:rate5m'
+            value: 0
+      - expr: aka:reauth_success:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'aka:reauth_success:rate5m'
             value: 0
