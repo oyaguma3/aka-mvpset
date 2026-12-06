@@ -18,6 +18,7 @@
 #   verify/reauth/lab.sh authlog <event_id の正規表現>  # auth のログの該当の行
 #   verify/reauth/lab.sh logs      # aka-radius の event_id の数
 #   verify/reauth/lab.sh down      # 片付ける
+#   verify/reauth/lab.sh probe-check  # 立てて、外形監視と同じ認証（永続 ID のフル認証）が規則の違反なしで通ることを確かめる（束を作る CI が呼ぶ）
 # RADIUS_SRC（既定は versions.env の RADIUS_REF の git archive）にディレクトリを渡すと、その作業ツリーの deployments/ を使う。
 set -uo pipefail
 T=$(cd "$(dirname "$0")" && pwd)
@@ -29,7 +30,9 @@ V=$WORK/vecgen
 R=$WORK/radius/deployments
 P=$WORK/pki
 RADIUS_IMAGE_TAG=${RADIUS_IMAGE_TAG:-${RADIUS_REF:0:7}}
-EAPAKA_TEST_SRC=${EAPAKA_TEST_SRC:-$HOME/projects/eapaka_test}
+# AKA_SRC は、aka-vecgen・aka-radius・eapaka_test のリポジトリを置いたディレクトリ（束を作る CI は、取り出した先を渡す）
+AKA_SRC=${AKA_SRC:-$HOME/projects}
+EAPAKA_TEST_SRC=${EAPAKA_TEST_SRC:-$AKA_SRC/eapaka_test}
 IMSI=440109999200001
 KI=00112233445566778899aabbccddeeff
 OPC=ffeeddccbbaa99887766554433221100
@@ -83,11 +86,11 @@ up)
 	step "リポジトリの中身"
 	rm -rf "${WORK:?}/vecgen" "${WORK:?}/radius"
 	mkdir -p "$V" "$WORK/radius"
-	git -C "$HOME/projects/aka-vecgen" archive "$VECGEN_REF" | tar -x -C "$V"
+	git -C "$AKA_SRC/aka-vecgen" archive "$VECGEN_REF" | tar -x -C "$V"
 	if [ -n "${RADIUS_SRC:-}" ]; then
 		git -C "$RADIUS_SRC" ls-files -co --exclude-standard -z | (cd "$RADIUS_SRC" && tar --null -T - -c) | tar -x -C "$WORK/radius"
 	else
-		git -C "$HOME/projects/aka-radius" archive "$RADIUS_REF" | tar -x -C "$WORK/radius"
+		git -C "$AKA_SRC/aka-radius" archive "$RADIUS_REF" | tar -x -C "$WORK/radius"
 	fi
 	edgeconf a 42 reauth-edge-a-secret-0123456789
 	edgeconf b 42 reauth-edge-b-secret-0123456789
@@ -208,6 +211,19 @@ EOF
 	code=$?
 	grep -hE '^(PASS|FAIL|ERROR) ' "$out/trace.log" "$out/stdout.log" | sort -u
 	echo "exit $code（$out）"
+	;;
+probe-check) # 外形監視（deploy/probe）と同じ形の認証が、今の aka-vecgen・aka-radius・eapaka_test の組み合わせで通るか
+	# eapaka_test の規則は既定のまま（MUST の違反は失敗）。組み合わせがずれると、ここで落ちる（確認事項 PR2・MD8）
+	"$0" up || exit 1
+	"$0" sub || exit 1
+	out=$("$0" run probe-check 13812 "$T/cases/full_aka.yaml" "$T/cases/full_aka_prime.yaml")
+	echo "$out"
+	if [ "$(echo "$out" | grep -c '^PASS ')" -ne 2 ] || ! echo "$out" | grep -q '^exit 0'; then
+		echo "== 外形監視と同じ認証が通らない（eapaka_test の出力と aka-radius の event_id の数）"
+		tail -n 40 "$WORK/run/probe-check/stdout.log" "$WORK/run/probe-check/trace.log"
+		"$0" logs
+		exit 1
+	fi
 	;;
 recreate) # auth・acct・admin を今のイメージと .env で作り直す（Valkey と加入者は残る）
 	rc up -d --no-build --force-recreate --wait --wait-timeout 120 auth acct admin || exit 1

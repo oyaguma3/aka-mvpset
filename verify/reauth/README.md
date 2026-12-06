@@ -47,6 +47,7 @@ verify/reauth/lab.sh up          # 立てる（仮名の鍵のファイルも作
 verify/reauth/lab.sh sub         # 加入者を両側に登録する
 verify/reauth/lab.sh run r1 13812 verify/reauth/cases/reauth_1_issue.yaml verify/reauth/cases/reauth_2_use.yaml
 verify/reauth/lab.sh down        # 片付ける
+verify/reauth/lab.sh probe-check # 立てて、外形監視と同じ認証（永続 ID のフル認証。EAP-AKA と EAP-AKA'）が規則の違反なしで通ることを確かめる
 ```
 
 段:
@@ -55,6 +56,7 @@ verify/reauth/lab.sh down        # 片付ける
 |---|---|
 | `up`・`down` | 立てる・片付ける。compose のプロジェクト名は `reauthvecgen`・`reauthradius`（ほかの検証環境のボリュームに触れない） |
 | `sub` | 加入者を aka-vecgen と aka-radius に登録する |
+| `probe-check` | `up`・`sub` の後に、外形監視（`deploy/probe`）と同じ形の認証を eapaka_test の規則の既定のまま流し、通らなければ失敗で終わる。束を作る CI（`build-images.yml`）が、束の aka-vecgen・aka-radius・eapaka_test の組み合わせを確かめるのに使う（`AKA_SRC` に 3 つのリポジトリを置いたディレクトリを渡す）。v1.2.0 までの aka-radius のイメージ（`RADIUS_IMAGE_TAG`）で流すと、EAP-Success の Identifier の規則（R-04）で落ちる |
 | `run <名前> [ポート] [ケース...]` | eapaka_test でケースを流す。結果は `$WORK/run/<名前>/`（`report.xml`、`trace.log`）。`CONFORMANCE_RULES='{ R-04: warn }'` で規則の扱いを上書きできる |
 | `issue <none\|pseudonym\|reauth\|both>` | 端末に渡す次の ID の設定を変えて auth を作り直す |
 | `recreate` | auth・acct・admin を今のイメージで作り直す（Valkey と加入者は残る） |

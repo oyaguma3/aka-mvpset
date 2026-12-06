@@ -75,6 +75,18 @@ jobs:
           done
           file bin/eapaka_test
 
+      # 束の中の組み合わせのずれを見つける（確認事項 PR2・MD8）。v1.0.0〜v1.2.0 の束は、同じ束の aka-radius と eapaka_test を
+      # 組み合わせると外形監視が失敗になる（EAP-Success の Identifier）のに、気づけなかった。
+      - name: 束の aka-vecgen・aka-radius・eapaka_test で、外形監視と同じ認証が通ることを確かめる
+        env:
+          AKA_SRC: ${{ github.workspace }}/src
+          WORK: ${{ runner.temp }}/probe-check
+        run: |
+          mkdir -p "$WORK/bin"
+          cp "$RUNNER_TEMP/out/bin/eapaka_test" "$WORK/bin/eapaka_test"
+          aka-mvpset/verify/reauth/lab.sh probe-check
+          aka-mvpset/verify/reauth/lab.sh down
+
       - name: 一覧を記録に出す
         working-directory: ${{ runner.temp }}/out
         run: |

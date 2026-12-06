@@ -458,7 +458,7 @@
     },
     {
       "type": "timeseries",
-      "title": "仮名の受理（鍵の印別、1 時間の回数）",
+      "title": "仮名の受理（鍵の印別。1 時間の回数と、数え始めてからの累計）",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -485,6 +485,11 @@
           "expr": "sum by (key_indicator) (increase(aka_auth_log_events_total{event_id=\"PSEUDONYM_ISSUED\"}[1h]))",
           "legendFormat": "発行: 鍵の印 {{key_indicator}}",
           "refId": "B"
+        },
+        {
+          "expr": "sum by (key_indicator) (aka_auth_log_events_total{event_id=\"PSEUDONYM_ACCEPTED\"})",
+          "legendFormat": "受理の累計: 鍵の印 {{key_indicator}}",
+          "refId": "C"
         }
       ]
     },
