@@ -1,0 +1,15 @@
+version: 1
+name: pseudonym_2_use
+description: 保存した仮名で始めると、AKA-Identity なしでフル認証になり、新しい仮名を受け取る
+identity_source: pseudonym
+method: aka
+expect:
+  result: accept
+  auth_type: full
+  mppe:
+    require_present: true
+    verify_msk: true
+  identity_requests: []
+  next_pseudonym: present
+trace:
+  level: verbose

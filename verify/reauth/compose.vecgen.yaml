@@ -1,0 +1,4 @@
+# 仮名認証と高速再認証の手元の通し（verify/reauth）で aka-vecgen の compose（compose.yaml）に重ねる設定。作ってあるイメージを使う（ビルドしない）。
+services:
+  aka-vecgen:
+    image: aka-vecgen-aka-vecgen:latest

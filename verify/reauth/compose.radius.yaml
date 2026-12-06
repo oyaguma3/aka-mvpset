@@ -1,0 +1,60 @@
+# 仮名認証と高速再認証の手元の通し（verify/reauth）で aka-radius の compose（deployments/docker-compose.yml と docker-compose.aka-av.yml）に重ねる設定。
+# REAUTH_WORK（lab.sh が渡す）は作業場所で、エッジの代わりの設定 edge-<名前>.conf を lab.sh がそこに書く。
+x-edge: &edge
+  image: radsec-edge/radsecproxy:1.11.5-pc2
+  command: ["radsecproxy", "-f", "-c", "/etc/reauth/edge.conf"]
+  # radsecproxy は起動のときに上流（auth・acct）の名前を引くので、先に起動させる
+  depends_on:
+    auth:
+      condition: service_healthy
+    acct:
+      condition: service_healthy
+  restart: on-failure
+
+services:
+  # radsecproxy は起動のときに上流の名前を IP に引いたまま使うので、auth と acct の IP を決める
+  auth:
+    networks:
+      default:
+        ipv4_address: 172.30.252.11
+  acct:
+    networks:
+      default:
+        ipv4_address: 172.30.252.12
+  # テナント 42 のエッジの代わり 2 つ（同じテナントの別のエッジ）と、テナント 7 のエッジの代わり
+  edge-a:
+    <<: *edge
+    volumes:
+      - ${REAUTH_WORK:?}/edge-a.conf:/etc/reauth/edge.conf:ro
+    ports:
+      - "127.0.0.1:13812:1812/udp"
+      - "127.0.0.1:13813:1813/udp"
+    networks:
+      default:
+        ipv4_address: 172.30.252.41
+  edge-b:
+    <<: *edge
+    volumes:
+      - ${REAUTH_WORK:?}/edge-b.conf:/etc/reauth/edge.conf:ro
+    ports:
+      - "127.0.0.1:14812:1812/udp"
+      - "127.0.0.1:14813:1813/udp"
+    networks:
+      default:
+        ipv4_address: 172.30.252.42
+  edge-t7:
+    <<: *edge
+    volumes:
+      - ${REAUTH_WORK:?}/edge-t7.conf:/etc/reauth/edge.conf:ro
+    ports:
+      - "127.0.0.1:15812:1812/udp"
+      - "127.0.0.1:15813:1813/udp"
+    networks:
+      default:
+        ipv4_address: 172.30.252.7
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.252.0/24

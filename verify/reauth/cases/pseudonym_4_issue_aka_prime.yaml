@@ -1,0 +1,15 @@
+version: 1
+name: pseudonym_4_issue_aka_prime
+description: EAP-AKA' でも次の仮名を受け取る
+identity_source: permanent
+method: aka_prime
+identity_store: { reset: true }
+expect:
+  result: accept
+  mppe:
+    require_present: true
+    verify_msk: true
+  next_pseudonym: present
+  next_reauth_id: absent
+trace:
+  level: verbose

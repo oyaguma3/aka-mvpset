@@ -1,0 +1,14 @@
+version: 1
+name: reauth_id_unknown
+description: 知らない再認証 ID で始めると、AT_FULLAUTH_ID_REQ で仮名か永続 ID を求められる。同じ ID を返すと AT_PERMANENT_ID_REQ で永続 ID を求められ、フル認証になる
+identity: "4abababababababababab@wlan.mnc010.mcc440.3gppnetwork.org"
+identity_store: { persist: false }
+expect:
+  result: accept
+  auth_type: full
+  identity_requests: [fullauth, permanent]
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

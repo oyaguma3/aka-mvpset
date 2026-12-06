@@ -1,0 +1,12 @@
+version: 1
+name: full_aka_prime
+identity_source: permanent
+method: aka_prime
+identity_store: { reset: true }
+expect:
+  result: accept
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

@@ -1,0 +1,15 @@
+version: 1
+name: pseudonym_3_use_again
+description: 2 で受け取った新しい仮名でも認証できる（仮名は使うたびに替わる）
+identity_source: pseudonym
+method: aka
+expect:
+  result: accept
+  auth_type: full
+  mppe:
+    require_present: true
+    verify_msk: true
+  identity_requests: []
+  next_pseudonym: present
+trace:
+  level: verbose

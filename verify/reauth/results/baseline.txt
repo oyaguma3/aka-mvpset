@@ -1,0 +1,41 @@
+# 基準取り（実装の前）: aka-radius 603f8c9（mvpset-v1.2.0 の版）に eapaka_test eb65722 のケースを流した結果。2026-12-06、手元の verify/reauth/lab.sh
+# 1 回目: 規則は既定（MUST は fail）
+FAIL pseudonym_issue (exit 1)
+ERROR pseudonym_use (exit 2)
+FAIL unknown_pseudonym_requests_permanent (exit 1)
+FAIL reauth_1_issue (exit 1)
+ERROR reauth_2_use (exit 2)
+ERROR reauth_3_chain_repeat (exit 2)
+ERROR reauth_4_reuse_rejected (exit 2)
+ERROR reauth_5_counter_too_small (exit 2)
+ERROR reauth_6_cross_method (exit 2)
+FAIL perm_id_req_from_pseudonym (exit 1)
+FAIL full_aka (exit 1)
+FAIL full_aka_prime (exit 1)
+# 2 回目: R-04 を warn に下げた
+FAIL pseudonym_issue (exit 1)
+ERROR pseudonym_use (exit 2)
+FAIL unknown_pseudonym_requests_permanent (exit 1)
+FAIL reauth_1_issue (exit 1)
+ERROR reauth_2_use (exit 2)
+ERROR reauth_3_chain_repeat (exit 2)
+ERROR reauth_4_reuse_rejected (exit 2)
+ERROR reauth_5_counter_too_small (exit 2)
+ERROR reauth_6_cross_method (exit 2)
+PASS perm_id_req_from_pseudonym (exit 0)
+PASS full_aka (exit 0)
+PASS full_aka_prime (exit 0)
+# 2 回目の理由と違反
+      6 conformance violations=0 fail=0 warn=0
+      6 conformance violations=1 fail=0 warn=1 ids=R-04
+      1 pseudonym_issue: app: expect.next_pseudonym=present does not match
+      1 pseudonym_use: app: setup: identity_source: pseudonym: no stored aka pseudonym for the IMSI
+      1 reauth_1_issue: app: expect.next_reauth_id=present does not match
+      1 reauth_2_use: app: setup: identity_source: reauth: no stored aka re-authentication identity
+      1 reauth_3_chain_repeat: app: setup: identity_source: reauth: no stored aka re-authentication identity
+      1 reauth_4_reuse_rejected: app: setup: identity_source: reauth: no stored aka re-authentication identity
+      1 reauth_5_counter_too_small: app: setup: identity_source: reauth: no stored aka re-authentication identity
+      1 reauth_6_cross_method: app: setup: identity_source: reauth: no stored aka re-authentication identity
+      1 unknown_pseudonym_requests_permanent: app: expect.identity_requests=[any permanent] but received [permanent]
+      4 violation id=R-04 level=MUST action=warn ref="RFC 3748 §4.2" round=2 detail="EAP-Success Identifier 2 does not match the last EAP-Response Identifier 1"
+      2 violation id=R-04 level=MUST action=warn ref="RFC 3748 §4.2" round=3 detail="EAP-Success Identifier 3 does not match the last EAP-Response Identifier 2"

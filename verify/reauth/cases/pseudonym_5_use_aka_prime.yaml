@@ -1,0 +1,15 @@
+version: 1
+name: pseudonym_5_use_aka_prime
+description: EAP-AKA' の仮名で始めると、AKA-Identity なしでフル認証になる
+identity_source: pseudonym
+method: aka_prime
+expect:
+  result: accept
+  auth_type: full
+  mppe:
+    require_present: true
+    verify_msk: true
+  identity_requests: []
+  next_pseudonym: present
+trace:
+  level: verbose

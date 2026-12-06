@@ -1,0 +1,38 @@
+# 実装 ①（Identifier の直しと仮名）: aka-radius の作業ブランチ feature/pseudonym-fast-reauth（develop c55f6c7 の上、未コミット）に eapaka_test eb65722 のケースを流した結果。
+# 2026-12-06、手元の verify/reauth/lab.sh（RADIUS_IDENTITY_ISSUE=pseudonym、規則は既定で MUST は fail）
+# 1. エッジ a（テナント 42）で全ケース
+PASS full_aka (exit 0)
+PASS full_aka_prime (exit 0)
+PASS pseudonym_1_issue (exit 0)
+PASS pseudonym_2_use (exit 0)
+PASS pseudonym_3_use_again (exit 0)
+PASS pseudonym_4_issue_aka_prime (exit 0)
+PASS pseudonym_5_use_aka_prime (exit 0)
+PASS pseudonym_6_unknown (exit 0)
+PASS reauth_id_unknown (exit 0)
+      9 conformance violations=0 fail=0 warn=0
+# 2. a で受け取った仮名を、別のエッジ b（テナント 42）とテナント 7 のエッジで使う（終了コード）
+p3-issue 1 failures="0"
+p3-edge-b 1 failures="0"
+p3-edge-t7 1 failures="0"
+# 3. 鍵の世代（k1 印 1 で発行 → 印 2 を足して SIGHUP → k3 印 1 の仮名で通り次は印 2 → 印 2 を外して SIGHUP → k4 永続 ID を求められて通る → 壊れたファイルで SIGHUP → k5 前の鍵で通る → 戻して k6）
+k1 failures="0"
+k3 failures="0"
+k4 failures="0"
+k5 failures="0"
+k6 failures="0"
+# auth のログの event_id の数
+     46 "event_id":"PKT_RECV"
+     25 "event_id":"EAP_IDENTITY_RECEIVED"
+     21 "event_id":"PSEUDONYM_ISSUED"
+     21 "event_id":"EAP_CHALLENGE_SENT"
+     21 "event_id":"AUTH_SUCCESS"
+     11 "event_id":"PSEUDONYM_ACCEPTED"
+      8 "event_id":"SOURCES_RELOADED"
+      6 "event_id":"PSEUDONYM_KEYS_RELOADED"
+      3 "event_id":"EAP_PERMANENT_ID_REQUESTED"
+      2 "event_id":"PSEUDONYM_UNREADABLE"
+      2 "event_id":"PSEUDONYM_KEYS_LOAD_ERR"
+      1 "event_id":"SOURCES_LOADED"
+      1 "event_id":"PSEUDONYM_KEYS_LOADED"
+      1 "event_id":"EAP_FULLAUTH_ID_REQUESTED"

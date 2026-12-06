@@ -1,0 +1,11 @@
+version: 1
+name: pseudonym_lost_key
+description: 鍵を外した世代の仮名で始めると、永続 ID を求められ、永続 ID で認証できる
+identity_source: pseudonym
+method: aka
+expect:
+  result: accept
+  identity_requests: [permanent]
+  next_pseudonym: present
+trace:
+  level: verbose
