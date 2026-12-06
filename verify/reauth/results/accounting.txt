@@ -1,0 +1,9 @@
+# 実装 ③（Accounting・管理API・利用の口）: aka-radius の作業ブランチ（bd2dca0 の上、未コミット）。2026-12-06、手元の verify/reauth/lab.sh（RADIUS_IDENTITY_ISSUE=both）
+# 1. フル認証（s1）→ 高速再認証（s2）
+# 2. Class のない Accounting（acct.py）。User-Name が仮名（別のエッジ b 経由）: Accounting-Response が返り、ログの imsi は加入者の IMSI（ACCT_INTERIM、tenant_id 42。Class がないので ACCT_SESSION_NOT_FOUND は出る）
+# 3. Class のない Accounting。User-Name が再認証 ID: Accounting-Response は返るが IMSI は決まらない（Class があればセッションで決まる）
+# 4. 管理API 2.1.0: /status の reauthContextCount 1 → DELETE /subscribers/{imsi}/reauth → 0。次の再認証 ID はフル認証（no_context、s4）
+#    /usage: authOk 1・reauthOk 1・sessions 1・seconds 60・inOctets 1000・outOctets 2000（テナント 42）
+s1 failures="0" auth_type=full
+s2 failures="0" auth_type=reauth
+s4 failures="0" auth_type=full
