@@ -1,6 +1,6 @@
 # 配置の手順書（VPS）
 
-- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。v1.2.0（2026-12）で、§8.6 を aka-ossbss だけが変わる版に上げる形にした。2026-12 に、ops-pc を別の PC へ移す手順（§11.1。VPS にはまだ当てていない）、置く PC の前提、取得の失敗の Slack への知らせ（§11）を足した。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
+- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。v1.2.0（2026-12）で、§8.6 を aka-ossbss だけが変わる版に上げる形にした。2026-12 に、ops-pc を別の PC へ移す手順（§11.1。VPS にはまだ当てていない）、置く PC の前提、取得の失敗の Slack への知らせ（§11）を足した。v1.3.0（2026-12。タグはまだ付けていない）に向けて、データ面の aka-radius が変わる版に上げる手順（§8.7）、仮名と高速再認証を使い始める手順（§8.8）、外形監視の道具の組み合わせ（§9.4）、アプリの数に足したもの（§9.5）、仮名の鍵のファイルの扱い（§10・§12・§13）を足した（確認事項 MD4・MD5。VPS ではまだ行っていない）。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめた。VPS の上の確かめは 5-3〜5-6 で行い、分かったことで直す。
 - 位置づけ: MVP セットのノードを VPS に置く手順の正本。各ノードの中の導入は各ノードの運用ガイドに従い、本書は VPS とノードの間（ホスト、WireGuard、nftables、Docker、イメージ、監視、ログとバックアップの取得）を受け持つ。決めたことは要件と構成の概要（以下「概要」）§18.11 の S5-1〜S5-17 と、5-1 の確認事項 D1〜D16（概要 §18.11 の後の記録）。
 - ユーザー（事業者の契約者）の作業は [deployment-console.md](deployment-console.md) に分けた。
 - 部品は `deploy/`（[deploy/README.md](../deploy/README.md)）。本物の値（公開のアドレス、ドメイン、WireGuard の公開鍵）は手元の `inventory.env` に書き、リポジトリに入れない。
@@ -180,6 +180,7 @@ ssh aka-data 'gunzip | docker load' < "$WORK/images/data.tar.gz"
 
 - aka-vecgen: 運用ガイド 2〜4 章。`.env` の `VECGEN_ADMIN_PUBLISH` を `wg-svc` のアドレスの 9443、`VECGEN_ADMIN_TLS_HOSTS` にそのアドレスを足す。データ面の Fluent Bit に送る重ね合わせ（`COMPOSE_FILE=compose.yaml:compose.fluent-bit.yaml`）。
 - aka-radius: 運用ガイド 2〜4 章（`/opt/aka-radius/deployments`）。**`.env` に `COMPOSE_PROJECT_NAME=aka-radius` を書く**（ディレクトリの名前 `deployments` のままだと、プロジェクト名とボリューム名が `deployments` になる）。`RADIUS_UDP_BIND`・`RADIUS_ADMIN_BIND` を `wg-svc` のアドレスに。管理API のサーバー証明書の SAN にもそのアドレスを入れる（`admin-cert create -hosts aka-radius-admin,<アドレス>`）。aka-vecgen への共有ネットワークの重ね合わせ（`docker-compose.aka-av.yml`）。
+- aka-radius の仮名と高速再認証（v1.3.0 から）は既定で使わない（`RADIUS_IDENTITY_ISSUE` の既定は `none`）。新しく導入するときも、仮名の鍵のファイル（`deployments/pseudonym/keys`）は作らなくてよい。使い始めるのは §8.8。
 - 両方とも `--no-build`。
 
 ### 8.2 管理面（aka-provisioner → aka-ossbss → radsec-ca）
@@ -224,6 +225,76 @@ v1.1.0・v1.2.0 で変わったのは aka-ossbss だけ（ほかのノードは 
 - 束の mgmt をそのまま読み込むと、aka-provisioner と radsec-ca のタグも同じコミットから作り直したイメージに付け替わり、次にノードを再起動したときに `aka-compose-up.service` が 2 つを作り直す（中身は同じなので害はないが、触らないほうがよい）。そのため aka-ossbss のイメージだけを読み込む。
 - v1.1.0 は 2026-12-01 に VPS で行い、作り直しは 8 秒、外形監視は途切れなかった（概要 §18.15）。
 - 前の版に戻すときは、上げる前のバックアップから DB も戻す（移行した DB では前の版は起動しない。aka-ossbss の運用ガイド 11・12 章）。
+
+### 8.7 データ面の aka-radius が変わる版に上げる（v1.2.0 から v1.3.0）
+
+2026-12 の時点で、手元の検証環境（`verify/reauth/`）で確かめた範囲から書いた手順である。**VPS ではまだ行っていない。** VPS で行った結果は後で §15 に足し、分かったことで本節を直す。確かめていない手順には「VPS の段で確かめる」と書いた。
+
+v1.3.0 で動きが変わるのは、データ面の aka-radius だけ（仮名認証と高速再認証、EAP-Success・EAP-Failure の Identifier の直し、管理API 2.1.0。概要 §18.17、aka-radius の運用ガイド 11 章・13 章）。
+
+- 管理面は入れ替えなくてよい。aka-provisioner は aka-radius の新しい口（高速再認証の文脈を消す口）を「通さない口」の一覧に書いただけ、aka-ossbss は CI の固定だけで、どちらも動きは v1.2.0 と同じ（入れ替えるなら §8.6 の形で、イメージを 1 つずつ）。
+- aka-vecgen とエッジには触れない（v1.0.0 から同じコミット）。束をそのまま読み込むと、同じコミットから作り直した別の ID のイメージにタグが付け替わる（§8.6 と同じ理由。エッジでは全テナントが「古い」になる）。監視ノードは、外形監視の道具（6）とアプリの数の部品（7）だけを置き換える。
+- 入れ替えただけでは、仮名も再認証 ID も渡さない（`RADIUS_IDENTITY_ISSUE` の既定は `none`。鍵のファイルも要らない）。使い始めるのは §8.8 で、別の日でよい。
+- 入れ替えで変わる動きは、EAP-Success・EAP-Failure の Identifier を直前の EAP-Response と同じ値で送るようになること（RFC 3748 §4.2。前の版は 1 つ進めた値で送っていて、端末は受けていた）だけ。管理API の `/status`・`/usage` には項目が足される。
+
+1. 夜の処理（2:30〜6:00）は避ける。データ面で手のバックアップを取り、ops-pc で取得する（§10・§11）。
+
+   ```bash
+   ssh aka-data sudo /usr/local/lib/aka/backup.sh
+   docker exec ops-pc /usr/local/bin/pull.sh   # ops-pc の PC で
+   ```
+
+2. 束（§7。タグの前に確かめるときは main から CI で作った束）の `images/data.tar.gz` から **aka-radius のイメージ（`aka-radius:<短いコミット>`）だけ**を取り出して、データ面で `docker load` する（§8.6 の 3 と同じやり方。手元の別の dockerd の中で束を読み込み、`docker save aka-radius:<短いコミット>` する）。読み込んだ後、ID が束の `images.txt` と同じことを確かめる（VPS の段で確かめる）。aka-radius のイメージのタグは版ごとに違うので、前のイメージは消さなければそのまま残り、戻すときに使える（タグを付け直さなくてよい）。
+3. `/opt/aka-radius` を束の `src/aka-radius.tar` で置き直す（§6 の置き直しのコマンド）。compose にマウント `./pseudonym` と設定の項目が足されているので、イメージだけでは足りない。**作り直しより先に置く**（マウントの元の `deployments/pseudonym/` がないまま起動すると、Docker が root の持ち物でディレクトリを作る）。git の管理の外の `.env`・`sources/`・`certs/`・`secrets/`・`audit/`・`pseudonym/keys` は残る。`.env` は `RADIUS_VERSION` を `images.txt` の最後の行の値にするだけでよい（足された設定はどれも既定の値がある）。
+4. aka-radius の運用ガイド 11 章（更新）のとおりに作り直す。
+
+   ```bash
+   cd /opt/aka-radius/deployments && docker compose up -d --no-build
+   ```
+
+   作り直されるのは auth・acct・admin（イメージが変わるため）。数秒止まり、エッジが送り直す。valkey と fluent-bit は compose の上の設定が変わらないので作り直されない見込み（VPS の段で確かめる）。Valkey のデータの移行はない（今までのキーの形は変わらず、高速再認証の文脈のキーと、利用の集計の項目が足されるだけ）。
+5. 確かめる。
+   - `docker compose ps` で auth・acct・admin が healthy。
+   - 起動のログ（aka-radius の運用ガイド 13.2 の 7 のコマンド）で、auth の `auth起動開始` の `build` が新しい短いコミット、`identity_issue` が `none`。auth と acct に `PSEUDONYM_KEYS_NONE`（鍵のファイルがない。`none` ではこれでよい）。
+   - 外形監視（`aka_probe_success`）が 2 スロットとも 1 のまま、警告なし。管理面の `check-downstream`（aka-provisioner）が通る。
+6. **監視ノードの `/usr/local/bin/eapaka_test` を、束の `bin/eapaka_test` に入れ替える**（前のものは名前を変えて残す。`aka-probe.timer` の 1 分ごとの実行の合間に置く）。**順は 4 の後**。
+   - 理由: 束の eapaka_test（`versions.env` の `EAPAKA_TEST_REF`）は、EAP-Success・EAP-Failure の Identifier の規則を確かめる。v1.2.0 までの aka-radius を相手にすると、認証が通っていても失敗と判定する（手元の検証環境で、同じ組み合わせが失敗になった。`verify/reauth/README.md`）。監視ノードで動いているのは、この規則が入る前に作ったものなので、今は通っている。先に入れ替えると、古い aka-radius を相手に外形監視が失敗になり、`ProbeFailing` が出る。
+   - 入れ替えの後、`aka_probe_success` が 2 スロットとも 1 のままであること（VPS の段で確かめる）。外形監視のイメージ（`aka-probe`）と台本（`deploy/probe/`）は変わっていないので、入れ替えない。
+7. アプリの数の部品を置く（§9.5。v1.3.0 で足したラベル・規則・パネル）。
+
+   ```bash
+   deploy/bin/render "$WORK/inventory.env" "$WORK/out"
+   deploy/bin/push-host "$WORK/out" data files      # /opt/aka-node/metrics/fluent-bit.data.yaml
+   ssh aka-data 'cd /opt/aka-radius/deployments && docker compose up -d --no-build --force-recreate fluent-bit'
+   deploy/bin/push-host "$WORK/out" mon monitor     # 規則とダッシュボード
+   ```
+
+   - データ面: 設定のファイルは置き換わるが、動いている Fluent Bit は前の中身を見続ける（ファイル 1 つのマウントは、置き換える前のファイルを指したままになる。`docker compose up -d` だけでは、compose の上の設定が変わらないので作り直されない）。`--force-recreate` で Fluent Bit だけを作り直す（置き換えたファイルが、作り直すまで見えず、作り直すと見えることは、手元の Docker で確かめた。VPS ではこの手順で初めて行うので、VPS の段で確かめる）。`docker compose kill -s HUP` は使わない（§8 の頭の注記）。作り直すと数は 0 から数え直す（§9.5）。
+   - 監視ノード: `monitor` の段は、規則が変わっていれば Prometheus と Alertmanager を自分で再起動して読み直す。ダッシュボードは、Grafana が置いたファイルを定期に読み直すので、起動し直さなくてよい見込み（VPS の段で確かめる。出なければ `cd /opt/aka-monitor && docker compose restart grafana`）。
+   - `files` の段は、2026-12 に足した部品（作業ユーザーの鍵の置き直し。§11.1）も一緒に置く。VPS では初めてなので、先に `inventory.env` の `ADMIN_SSH_KEY` が今の作業用の鍵であることを確かめる（鍵の形でない行があれば置き換えない作りにしてある）。
+   - 置くのは 4 の前でも後でもよい（新しい数え方は、項目のない行をそのラベルなしで数えるだけなので、前の版の aka-radius でも動く）。
+
+前の版に戻すとき:
+
+- `/opt/aka-radius` を前の版の束の `src/aka-radius.tar` で置き直し、`.env` の `RADIUS_VERSION` を前の値に戻して、4 と同じコマンドで作り直す。監視ノードの eapaka_test も前のものに戻す（6 と同じ理由で、新しいものは前の版の aka-radius を失敗と判定する）。アプリの数の部品は戻さなくてよい。
+- Valkey は戻さなくてよい。前の版は、足されたキーと項目を読まない（今までのキーの形は変わっていない。aka-radius の運用ガイド 11 章）。高速再認証の文脈は、使われないまま期限で消える。
+- **仮名か再認証 ID を渡した後（§8.8 の後）に戻すと、前の版は仮名と再認証 ID を読まずに永続 ID を求める。** 既定の設定の端末は永続 ID を返してつながるが、永続 ID を返さない設定の端末は、端末の側でその設定を変えるまでつながらなくなる（aka-radius の運用ガイド 11 章・13.7）。渡し始めた後は、前の版に戻さずに `RADIUS_IDENTITY_ISSUE` を `none` にして止める（鍵のファイルは残す。同 13.5）。
+- 戻す流れは、手元でも VPS でも通していない。
+
+### 8.8 仮名と高速再認証を使い始める
+
+§8.7 で上げた後に、別の日に行ってよい。手順は aka-radius の運用ガイド 13.2（鍵のファイルを作る → 持ち主と権限 → `pseudonym-key check` → 写しの保管 → `.env` → auth と acct の作り直し → 起動のログ）で、本書には MVP セットの配置で足すことだけを書く。**VPS ではまだ行っていない**（VPS の段で確かめる）。
+
+- **始める前に、aka-radius の運用ガイド 13.7 を読む。** 仮名を渡した後に鍵のファイルを失うと、発行済みの仮名がすべて読めなくなる。既定の設定の端末は永続 ID を返してつながるが、永続 ID を返さない設定の端末は、端末の側でその設定を変えるまでつながらない（サーバーの側では救えない）。
+- 鍵のファイル（データ面の `/opt/aka-radius/deployments/pseudonym/keys`。UID 65532、600）を作ったら、**写しを手元に取り、KEK の写しと同じ場所に、同じ形で暗号化して保管する**（§12）。毎日のバックアップには入らない（§10）。鍵を足したら取り直す。`/opt/aka-radius` を置き直しても（§6）、このファイルは残る。
+- `.env` の `RADIUS_IDENTITY_ISSUE` の勧めは `both`（仮名と再認証 ID の両方）。切り替えはノード全体に効き、テナントや加入者ごとには変えられない。効くのは各端末の次のフル認証からで、`none` に戻しても、鍵のファイルがあるあいだ発行済みの仮名は読める（同 13.1・13.5）。
+- 再認証 ID を渡す設定（`reauth`・`both`）にする前に、aka-radius の Valkey のメモリーの余裕を見る（同 13.2 の 5 のコマンド。上限は 1 GB）。高速再認証の文脈は加入者ごとに 1 つで、その分のメモリーの計測はこれから行う（机上の概算は加入者 20 万件で 100〜140 MB。結果は概要 §18.17 に足す）。
+- 作り直しは、運用ガイド 13.2 の 6 のコマンドに `--no-build` を付ける（`docker compose up -d --no-build --force-recreate auth acct`。§7）。auth と acct は数秒止まり、エッジが送り直す。
+- 確かめ方: auth のログの `PSEUDONYM_ISSUED`・`REAUTH_ISSUED`（渡した）と、その端末の次の認証の `PSEUDONYM_ACCEPTED`・`REAUTH_SUCCESS`（同 13.8）、アプリの数のパネル（§9.5）。**Wi-Fi を切って入れ直すだけでは認証（EAP）が起きないことがある**（AP が前の認証の鍵を覚えている）ので、ルールの Session-Timeout を短くして（例 120 秒）端末を置いたままにし、AP に認証し直させる。確かめた後はルールを戻す。
+- 端末の素の動きは、別の EAP サーバー（hostapd）を相手に、2 種類の端末で取ってある（`verify/reauth/hostapd/README.md`）。aka-radius を相手にした実機の確かめ（aka-radius の仮名を端末がそのまま返すか、など）はこれから行う。iPhone では確かめていない。
+- 鍵は定期には入れ替えない。古い鍵の行を消すのは、その鍵の仮名が届かなくなったのを、鍵の印ごとの受理の数（§9.5）で確かめてから（同 13.3）。
+- 加入者をすぐ止めたいときは、aka-radius の側の状態を変える。高速再認証は取得先を呼ばないので、aka-vecgen の側だけで止めた加入者は、文脈が残るあいだ（既定で最長 24 時間・32 回）は通る（同 13.6。aka-ossbss の「両方を止める」は aka-radius の側を先に止める）。
+- 外形監視は変わらない（常に永続 ID のフル認証。§9.4）。
 
 ## 9. 監視
 
@@ -271,23 +342,38 @@ Alertmanager は警告の名前とノードでまとめ（`group_by`）、最初
 2. 監視ノードの `/opt/aka-probe` に `deploy/probe/` を置き、`probe.env`（600。`probe.env.example`）、`conf/ap.pem`・`ap.key`・`server-ca.pem`（`chown -R 65534:65534 conf`）、`/usr/local/bin/eapaka_test`（`build-images` の `bin/`）を置く。
 3. `probe.sh conf` で radsecproxy の設定を作り、`PROBE_VERSION` を `images.txt` の値にして `docker compose up -d --no-build`。`deploy/probe/systemd/` の `aka-probe.timer` を有効にする。
 
+- 外形監視は、常に永続 ID から始めるフル認証で行い、仮名と再認証 ID を使わない（取得先の aka-vecgen まで通すため。高速再認証は取得先を呼ばない）。aka-radius が仮名や再認証 ID を渡す設定（§8.8）でも、外形監視は受け取ったものを使わずに、毎回永続 ID で始める（渡した数は、アプリの数の `PSEUDONYM_ISSUED`・`REAUTH_ISSUED` に外形監視の分も入る）。
+- eapaka_test は束のもの（`versions.env` の `EAPAKA_TEST_REF`）を使い、同じ束の aka-radius と組み合わせる。束の eapaka_test は EAP-Success・EAP-Failure の Identifier の規則を確かめるので、v1.3.0 より前の aka-radius とは組み合わせない（認証が通っていても失敗と判定する。入れ替えの順は §8.7 の 6）。束を作る CI が、束の aka-vecgen・aka-radius・eapaka_test の組み合わせで、外形監視と同じ認証が通ることを確かめる。
+
 ### 9.5 アプリの数（KPI）
 
 データ面と管理面の Fluent Bit が、ログの `event_id` ごとの行数を数え、Prometheus が `wg-ops` で取る（段階 6-1。概要 §18.13 の S6-7、確認事項 K6-2〜K6-5）。ノードのコードとリポジトリの Fluent Bit の設定は変えず、`deploy/node/metrics/` の設定がノードの設定を `includes` で読んで、数える処理と口（2021）だけを足す。
 
 | 数（counter） | ノード | ラベル |
 |---|---|---|
-| `aka_auth_log_events_total` | data（aka-radius の auth） | `event_id`・`level`・`reason`・`source_id`・`eap_type` |
+| `aka_auth_log_events_total` | data（aka-radius の auth） | `event_id`・`level`・`reason`・`source_id`・`eap_type`、v1.3.0 から `key_indicator`・`requested` |
 | `aka_acct_log_events_total` | data（aka-radius の acct） | `event_id`・`level`・`reason` |
 | `aka_vecgen_log_events_total` | data（aka-vecgen） | `event_id`・`level`・`reason` |
 | `aka_ossbss_log_events_total`・`aka_provisioner_log_events_total` | mgmt | `event_id`・`level` |
 | `fluentbit_*`（Fluent Bit 自身。出力の誤り・捨てた行など） | data・mgmt | `name` など |
 
 - IMSI・テナント・NAS-Identifier はラベルにしない。項目のない行は、そのラベルなしで数える。`eap_type` は EAP の種類の番号（23 が EAP-AKA、50 が EAP-AKA'）。
-- `event_id` の意味は aka-radius の D-04 ログ仕様設計書、aka-vecgen・aka-ossbss の運用ガイド。拒否はひとまとめの `event_id` がないので、D-04 で結果が Reject になる `event_id` を並べた記録の規則 `aka:auth_reject:rate5m`・`aka:auth_reject_by_reason:rate5m` で見る（成功は `aka:auth_success:rate5m`）。
+- `key_indicator` は仮名の鍵の印（0〜15。`PSEUDONYM_ISSUED`・`PSEUDONYM_ACCEPTED` の行にある）、`requested` は端末が AKA-Client-Error を返したときに、その前に端末へ求めていたもの（`EAP_CLIENT_ERROR` の行。`permanent_id`・`fullauth_id`・`challenge`・`reauthentication`）。どちらも値の種類が少ない。仮名と再認証 ID そのものはラベルにしない。
+- `event_id` の意味は aka-radius の D-04 ログ仕様設計書、aka-vecgen・aka-ossbss の運用ガイド。拒否はひとまとめの `event_id` がないので、D-04 で結果が Reject になる `event_id` を並べた記録の規則 `aka:auth_reject:rate5m`・`aka:auth_reject_by_reason:rate5m` で見る（成功は `aka:auth_success:rate5m`）。v1.3.0 から、拒否に `REAUTH_FAILED`（高速再認証の応答の検証の失敗）と `EAP_IDENTITY_ENCRYPTED` を足した。
+- 成功は、フル認証（`AUTH_SUCCESS`。`aka:auth_success:rate5m`）と高速再認証（`REAUTH_SUCCESS`。記録の規則 `aka:reauth_success:rate5m`）を別に数える。高速再認証は取得先を呼ばないので、aka-vecgen の払い出しの数はフル認証の分だけになる。`REAUTH_FALLBACK`（高速再認証をせずフル認証にした）は拒否ではなく、理由（`reason`）ごとにパネルで見る。
 - `RADIUS_OVERLOAD` は 1 秒に 1 行に間引くので、行数は捨てた要求の数ではない（起きたかどうかを見る）。
 - 数の系列は、その `event_id` の行が初めて来たときにでき、Fluent Bit を起動し直すと消えて 0 から数え直す。まれに起きる `event_id` の警告は、`increase()` に加えて「5 分（10 分）前にはなかった系列」も見る（Prometheus が 5 分を超えて口を取れなかった後に戻ると、起きていなくても 1 回知らせることがある。そのときは `KpiScrapeFailed` も出ている）。
 - 遅延はログに 1 回ごとの時間がないので、外形監視の時間（`aka_probe_duration_seconds`）と、規模の試験の負荷の道具で見る。
+- 仮名と高速再認証（v1.3.0。aka-radius の運用ガイド 13.8）のために、ダッシュボードの最初のパネルを「認証の成功と拒否（フル認証と高速再認証は別）」にし、パネルを 4 つ足した。
+
+  | パネル | 見るもの |
+  |---|---|
+  | 高速再認証をせずフル認証にした理由 | `REAUTH_FALLBACK` と `REAUTH_FAILED` の `reason` 別。`no_context`・`max_count`・`expired` などは異常ではない |
+  | 仮名と ID の要求 | 渡した数（`PSEUDONYM_ISSUED`・`REAUTH_ISSUED`）、仮名の受理（`PSEUDONYM_ACCEPTED`）、読めない仮名（`PSEUDONYM_UNREADABLE` の `reason` 別）、端末に ID を求めた数（`EAP_PERMANENT_ID_REQUESTED`・`EAP_FULLAUTH_ID_REQUESTED`）、`EAP_IDENTITY_ENCRYPTED` |
+  | 仮名の受理（鍵の印別。1 時間の回数と、数え始めてからの累計） | `PSEUDONYM_ACCEPTED` と `PSEUDONYM_ISSUED` の `key_indicator` 別。**古い鍵の行を鍵のファイルから消す前に、その印の受理が、端末がつながない期間より十分に長いあいだ出ていないことをここで見る**（aka-radius の運用ガイド 13.3。Prometheus が持つのは 30 日）。系列ができた最初の 1 回は `increase()` に出ない（数の系列についての上の箇条書き）ので、パネルには受理の累計（Fluent Bit を起動してからの数。1 回だけ届いた仮名も、その印の線として現れる）も出してある。消す前には、その印の累計の線が期間の中に現れていないことと、ログ（同 13.3 の 4 のコマンド）も合わせて見る |
+  | 端末が断った要求（AKA-Client-Error、1 時間の回数） | `EAP_CLIENT_ERROR` の `requested` 別。`permanent_id` は、読めない仮名のまま永続 ID を返さなかった端末（永続 ID を返さない設定の端末。同 13.7）。サーバーの側では救えないので、ログで端末を見つけて利用者に案内する |
+
+  発行の設定が `none`（既定）のあいだは、高速再認証の成功が 0 のままで、足した 4 つのパネルにはほとんど何も出ない（ほかの EAP サーバーの仮名や再認証 ID を持った端末が来れば、読めない仮名と ID を求めた数が出る）。
 
 置き方（data の例。mgmt は `/opt/aka-provisioner/.env` と `compose.mgmt.yaml`）:
 
@@ -300,7 +386,8 @@ deploy/bin/push-host "$WORK/out" mon files monitor  # 取り先 fluent-bit、規
 ```
 
 - Fluent Bit を作り直す数秒の間、各コンテナのログは Docker のログドライバーがためる（`fluentd-async`）。
-- 警告（`deploy/monitor/prometheus/rules.yml` の `aka-kpi`）: 取得先の遮断器が開いた（`AuthSourceCircuitOpen`、critical）、取得先の一時的な誤りか契約に合わない応答が 10 分続く（`AuthSourceErrors`）、RADIUS の過負荷（`RadiusOverload`）、エッジへの反映の失敗か反映し直しの止まり（`EdgeApplyFailed`）、数の口を 5 分取れない（`KpiScrapeFailed`）。拒否の率・Accounting の誤り・課金の締めの失敗は警告にしない（ダッシュボードで見る）。
+- もう置いてあるノードで、数え方の設定（`fluent-bit.<役>.yaml`）だけを新しくするときは、`files` の段で置いた後に `docker compose up -d --no-build --force-recreate fluent-bit` で作り直す（`up -d` だけでは作り直されず、動いている Fluent Bit は置き換える前のファイルを見続ける。§8.7 の 7）。
+- 警告（`deploy/monitor/prometheus/rules.yml` の `aka-kpi`）: 取得先の遮断器が開いた（`AuthSourceCircuitOpen`、critical）、取得先の一時的な誤りか契約に合わない応答が 10 分続く（`AuthSourceErrors`）、RADIUS の過負荷（`RadiusOverload`）、エッジへの反映の失敗か反映し直しの止まり（`EdgeApplyFailed`）、数の口を 5 分取れない（`KpiScrapeFailed`）。拒否の率・Accounting の誤り・課金の締めの失敗は警告にしない（ダッシュボードで見る）。v1.3.0 で足した数（高速再認証、仮名、端末が断った要求）にも警告は付けていない。
 - 規則を変えたら、手元で試験を流す: `docker run --rm -v "$PWD/deploy:/d:ro" --entrypoint promtool prom/prometheus:v3.15.1 test rules /d/monitor-tests/rules_test.yml`
 
 ## 10. バックアップとログの取得
@@ -314,7 +401,8 @@ deploy/bin/push-host "$WORK/out" mon files monitor  # 取り先 fluent-bit、規
 | エッジ | `radsec-edge backup -out` で DB の写し（`data/backup.db`）を作り、`/var/lib/radsec-edge/data` を動いている DB のファイルを除いて写す（radsec-edge を止めない。段階 6-0 の U6-10。前は止めて写していたので、管理API が約 1 秒止まり、起動のときに全テナントに CRL の読み直しの SIGHUP が出ていた）。`.env`・ピン |
 | 監視 | `/opt/aka-monitor` の設定 |
 
-- **KEK と Tunnel のトークンは入れない**（別に保管する。§12）。一括投入の後は手でも取る（`sudo /usr/local/lib/aka/backup.sh`）。データ面を戻すと、最後のバックアップの後の一括投入は失われる（鍵は aka-vecgen にしかない）。
+- **KEK と Tunnel のトークンは入れない**（別に保管する。§12）。**aka-radius の仮名の鍵のファイル（`pseudonym/keys`。v1.3.0 から。使っているとき）も入れない**（`backup.sh` は写さない。高速再認証の文脈の鍵は、このファイルの鍵で包んで Valkey に置いてあるので、Valkey の写しと同じ所に置かない。aka-radius の運用ガイド 13.4。別に保管する。§12）。一括投入の後は手でも取る（`sudo /usr/local/lib/aka/backup.sh`）。データ面を戻すと、最後のバックアップの後の一括投入は失われる（鍵は aka-vecgen にしかない）。
+- aka-radius の Valkey を写しから戻したとき（仮名の鍵のファイルはそのまま）: 発行済みの仮名は読める（対応表を持たず、鍵で読むため）。高速再認証の文脈は写しの時点のものに戻るので、端末が今持っている再認証 ID は使えず、次の認証がフル認証になる（通らなくなることはない。aka-radius の運用ガイド 10 章・13.4）。この動きを戻して確かめる試験はこれから行う（結果は概要 §18.17 に足す）。
 - 同じスクリプトが、ログと監査ログの圧縮した前の日までのもの（logrotate の `*.gz`、監査ログの `audit-*.jsonl.gz`）を `/srv/aka-pull/logs/<名前>/` に写す（ノードの 14 日分と同じ）。対象は `/etc/aka/export.list`。
 - ops-pc が毎日取りに行く（§11）。各ノードの `pull` は `rrsync -ro /srv/aka-pull` だけを動かせる（読むことしかできない）。**5-1 の確認事項 D13 の「ACL で読み取りだけを与える」は、各ノードのファイルの作り方（600 で作るもの）に左右されるので、root が `/srv/aka-pull` に写す形に改めた。**
 - logrotate の設定は各ノードの運用ガイドの例のまま（`deploy/host/logrotate/`）。
@@ -338,7 +426,7 @@ deploy/bin/push-host "$WORK/out" mon files monitor  # 取り先 fluent-bit、規
 | OS と Docker | Linux（Debian 13 で確かめている）に docker-ce と compose の plugin。`/dev/net/tun` が要る。ホストに WireGuard や rsync は入れない（コンテナの中の wireguard-go で `wg-ops` に入る） |
 | ネットワーク | 外向きの UDP 51821（監視ノードの公開のアドレス）と、外向きの HTTPS（Slack の webhook、作業もこの PC でするなら GitHub・Docker Hub・apt）。受ける口は要らず、固定のアドレスも要らない。ops-pc が監視ノードへつなぎに行き、25 秒ごとの keepalive で NAT の対応を保つ |
 | 動かし続ける | スリープしない設定にし、電源が戻ったら自動で起動する（BIOS）。コンテナは `restart: unless-stopped`、Docker は起動のときに上がる |
-| ディスクの暗号化 | `data/` に生の IMSI の入ったログ（決定事項 26）、各ノードの `.env` の写し（DB のパスワード、RADIUS の共有シークレット）、DB と Valkey のバックアップが入り、`state/` に WireGuard と pull の秘密鍵が入る（KEK は入らない。§12）。ディスク全体を暗号化し（LUKS）、**起動のたびにパスフレーズを打って開ける**（確認事項 OP9。TPM で自動で開ける形は、ディスクだけを抜かれたときは守るが、PC ごと持ち去られたときは守らないので採らない）。代わりに、停電や再起動の後は人がその場でパスフレーズを打つまで ops-pc が止まる。その間は運用の入口と毎朝の取得がなく、監視ノードの `WireGuardHandshakeStale` が Slack に出る（VPS の動きと警告は止まらない。ノードの上にバックアップ 3 日分とログ 14 日分があるので、その内に戻せば取りこぼさない）。自動のセキュリティ更新は自動では再起動させず、再起動は人のいるときに行う。パスフレーズは運用者のパスワード管理に置く |
+| ディスクの暗号化 | `data/` に生の IMSI の入ったログ（決定事項 26）、各ノードの `.env` の写し（DB のパスワード、RADIUS の共有シークレット）、DB と Valkey のバックアップが入り、`state/` に WireGuard と pull の秘密鍵が入る（KEK と aka-radius の仮名の鍵は入らない。§12）。ディスク全体を暗号化し（LUKS）、**起動のたびにパスフレーズを打って開ける**（確認事項 OP9。TPM で自動で開ける形は、ディスクだけを抜かれたときは守るが、PC ごと持ち去られたときは守らないので採らない）。代わりに、停電や再起動の後は人がその場でパスフレーズを打つまで ops-pc が止まる。その間は運用の入口と毎朝の取得がなく、監視ノードの `WireGuardHandshakeStale` が Slack に出る（VPS の動きと警告は止まらない。ノードの上にバックアップ 3 日分とログ 14 日分があるので、その内に戻せば取りこぼさない）。自動のセキュリティ更新は自動では再起動させず、再起動は人のいるときに行う。パスフレーズは運用者のパスワード管理に置く |
 | ユーザーと更新 | ops-pc 用のユーザー（docker のグループ）を分け、PC への SSH は鍵だけにする。自動のセキュリティ更新（unattended-upgrades）と時刻合わせ |
 | 容量 | 21 万回線の試験の環境で 24 日分が約 3 GB（大半はデータ面のバックアップ）。数十 GB あれば足りる |
 | 遠隔の操作 | 作業の PC（文書やコードを編集する PC）から、この PC へ SSH で入れること。同じ LAN の中か、VPN（Tailscale など）の中だけで受ける。ディスクのパスフレーズは VPN がつながる前に要るので、この PC の前で打つ（遠隔では開けられない） |
@@ -417,7 +505,7 @@ ops-pc は入口なので、入れ替えの途中で入口がなくならない�
 
    別の PC のブラウザーで監視の画面を見るときは、その PC から新しい PC へ SSH のポート転送を重ねる（`ssh -L 3000:localhost:3000 <新しい PC>`）。
 
-5. `state/slack-webhook` を置き（§11 の 4）、crontab に毎朝の取得を足す。手元だけにある秘密の値（KEK の写し `keks/*.kek.gpg`、外形監視の `probe/`。§12）も、新しい PC の作業のディレクトリに写す。
+5. `state/slack-webhook` を置き（§11 の 4）、crontab に毎朝の取得を足す。手元だけにある秘密の値（KEK の写し `keks/*.kek.gpg`、aka-radius の仮名の鍵の写しがあればそれも、外形監視の `probe/`。§12）も、新しい PC の作業のディレクトリに写す。
 6. 古い PC の `data/` を新しい PC の `data/` に写す（ノードの上のログは 14 日分なので、それより前のログは古い PC にしかない）。2 台が直接つながらなければ、暗号化した媒体で運ぶか、古い PC を 3 か月残して自然に入れ替える。
 
    ```bash
@@ -473,6 +561,7 @@ scp -r aka-mon:handoff ~/ && ssh aka-mon 'rm -rf ~/handoff'                     
 | aka-vecgen の KEK | データ面 `/opt/aka-vecgen/secrets/kek` | 運用ガイド 2 章 | 入れない | ops-pc の `state/` の外、手元で暗号化して保管 | 全加入者の鍵を登録し直す |
 | aka-ossbss の KEK（一括投入の待ちのファイル、v1.1.0 から利用者の確認コードの秘密の値） | 管理面 `/opt/aka-ossbss/secrets/kek` | 同 | 入れない | 同 | 待ちのジョブが消える。顧客の入口を開いていれば、パスワード＋確認コードだけの利用者は招待のやり直し（aka-ossbss の運用ガイド 6.4） |
 | radsec-ca の KEK | 管理面 `/opt/radsec-ca/secrets/kek` | 同 | 入れない | 同 | 全 CA を作り直す（全 AP の証明書の出し直し） |
+| aka-radius の仮名の鍵（v1.3.0 から。仮名か高速再認証を使うときだけある。§8.8） | データ面 `/opt/aka-radius/deployments/pseudonym/keys`（UID 65532、600） | aka-radius の運用ガイド 13.2 | 入れない | KEK と同じく、手元で暗号化して保管（鍵を足したら取り直す） | 発行済みの仮名がすべて読めなくなり、高速再認証の文脈は開けずにフル認証になる。既定の設定の端末は永続 ID を返してつながるが、永続 ID を返さない設定の端末は、端末の側で設定を変えるまでつながらない。新しい鍵を作って続ける（同 13.4・13.7） |
 | Cloudflare Tunnel のトークン | 管理面 `/opt/aka-ossbss/secrets/tunnel-token` | Cloudflare のダッシュボード | 入れない | Cloudflare から取り直せる | 取り直す |
 | 管理用 mTLS の鍵（aka-provisioner・aka-ossbss のクライアント証明書、各ノードのサーバー証明書） | 各ノード（`downstreams/`、`certs/`、各 DB と Valkey） | 各運用ガイド | 入る | — | 作り直してピンと登録簿を入れ替える |
 | ピンのファイル | 各ノードの `secrets/admin-clients` | 同 | 入る | — | 書き直す |
@@ -492,6 +581,7 @@ for f in *.kek; do gpg --quiet --decrypt "$f.gpg" | cmp - "$f" && echo "$f: 復�
 shred -u *.kek   # 3 つとも「復号できた」と出てから
 ```
 
+- aka-radius の仮名の鍵のファイルの写し（§8.8 で作ったときと、鍵を足したときに取る）も、KEK の写しと同じ場所に置き、同じ形（`gpg --symmetric --cipher-algo AES256`。復号できることを確かめてから平文を消す）で暗号化する。ops-pc が取った Valkey のバックアップと同じ PC に置くことになっても、暗号化してあればパスフレーズなしには開けない（平文の写しを Valkey のバックアップと並べて置かない。aka-radius の運用ガイド 13.4）。この鍵は加入者の鍵（Ki・OPc）ではないが、漏れると仮名から IMSI を読める。
 - 本番の保管先と担当は、顧客を収容する前に作り直すときに決める（S5-2・S5-17）。
 
 ## 13. VPS を 1 台失ったとき
@@ -500,7 +590,7 @@ shred -u *.kek   # 3 つとも「復号できた」と出てから
 
 | 失ったノード | 戻し方 | 失われるもの |
 |---|---|---|
-| データ面 | KEK を置き、各運用ガイドの戻し方で Valkey（aka-radius・aka-vecgen）を戻す。ファイルの写し（`sources/`、証明書、ピン）を戻す。aka-provisioner の登録簿のフィンガープリントは、証明書を戻せば変わらない。SQN は再同期で戻る（概要 §15） | 最後のバックアップの後の加入者の変更（aka-ossbss の突き合わせが台帳に合わせて直す。鍵は一括投入をし直す）、利用の集計とセッション |
+| データ面 | KEK を置き、各運用ガイドの戻し方で Valkey（aka-radius・aka-vecgen）を戻す。ファイルの写し（`sources/`、証明書、ピン）を戻す。仮名か高速再認証を使っていれば（§8.8）、保管した写しから仮名の鍵のファイルを `pseudonym/keys` に戻す（持ち主と権限は aka-radius の運用ガイド 13.2 の 2。`.env` が `RADIUS_IDENTITY_ISSUE` を `none` 以外にしたまま鍵のファイルがないと、auth は起動しない）。aka-provisioner の登録簿のフィンガープリントは、証明書を戻せば変わらない。SQN は再同期で戻る（概要 §15） | 最後のバックアップの後の加入者の変更（aka-ossbss の突き合わせが台帳に合わせて直す。鍵は一括投入をし直す）、利用の集計とセッション、写しの後の高速再認証の文脈（次の認証がフル認証になるだけ）。仮名の鍵の写しも失っていれば §12 の「失ったとき」 |
 | 管理面 | KEK を置き、aka-ossbss の DB（`restore-db.sh`。戻した後の手順は aka-ossbss の運用ガイド 11 章）、radsec-ca の DB、aka-provisioner のファイル。Tunnel のトークンを置く | 最後のバックアップの後の画面の操作、発行した証明書の記録（エッジにある証明書は動き続ける） |
 | エッジ | radsec-edge の運用ガイド 10.8（`data` を戻すか、失ったまま中央から作り直す）。新しい公開のアドレスを DNS の A レコードに書く（ユーザー） | 戻す間、そのエッジの AP はもう 1 台につなぐ |
 | 監視 | §9 を置き直す | 監視の 30 日の記録（ログとバックアップは ops-pc にある） |
@@ -525,4 +615,6 @@ aka-ossbss の運用ガイド 14.3 の順に、本書の手順を当てる。
 - 6-0（VPS の上。概要 §18.14）: エッジを 1 台ずつ上げてもテナントのコンテナが作り直されないこと、古いテナントを aka-ossbss で選んで今の形に反映し直し、前の形に戻せること（§8.4）、エッジのバックアップを radsec-edge を止めずに取れること（§10）。
 - 6-1（VPS の上と CI。概要 §18.14）: データ面・管理面の Fluent Bit がログの `event_id` を数え、Prometheus が取り、外形監視の認証が数えられること、警告の規則（promtool の試験）、ダッシュボード（§9.5）。CI で束を作り、artifact を取って `SHA256SUMS` で確かめられること（§7）。
 - ops-pc を移す準備（2026-12。確認事項 OP1〜OP6。リハーサルの `move` の段で確かめた。VPS と実物の PC にはまだ当てていない）: ops-pc を 2 台まで並べる描き出し、作業ユーザーの鍵を `files` の段で置き直す、`wg` の段が動いている WireGuard には相手の足し引きだけを当てる（§4.1）、取得の失敗と取得が動いていないことの Slack への知らせ、移す手順（§11.1）と置く PC の前提（§11）。今の ops-pc（検証機の 2 台目）には、2026-12-04 に新しいイメージと `state/slack-webhook` を入れた（VPS の側は変えていない。入れ替えの後、手元から各ノードに入れ、手の取得が 5 台とも通り、試しの知らせが Slack に届く形で送れた）。ミニPC のディスクは起動のたびにパスフレーズで開け（OP9）、作業用の SSH の鍵はパスフレーズなしにする（OP10）。
+- v1.3.0 に向けた手順（2026-12。確認事項 MD4・MD5。§8.7・§8.8、§9.4・§9.5、§10・§12・§13 の仮名の鍵）: 手元の検証環境（`verify/reauth/`）で確かめたのは、設定を変えなければ仮名も再認証 ID も渡さないこと、鍵のファイルの作り方と読み直し、仮名と高速再認証の動き、束の eapaka_test が前の版の aka-radius を失敗と判定し新しい版では通ること、アプリの数の規則（promtool の試験）。ファイル 1 つのマウントは、置き換えた後もコンテナを作り直すまで前の中身を見せること（アプリの数の数え方の設定の置き直しに当たる。§8.7 の 7）を、手元の Docker で確かめた。**VPS ではまだ何も行っていない**（VPS は v1.2.0 のまま）。
+- v1.3.0 で残したもの（VPS の段で確かめ、結果をここに足す）: データ面の aka-radius の入れ替え（aka-radius のイメージだけを取り出して読み込む、作り直される範囲と止まる時間、外形監視が途切れないこと）、監視ノードの eapaka_test の入れ替え、アプリの数の部品の置き直し（`files` の段で 2026-12 に足した部品が初めて VPS に置かれる、Fluent Bit の作り直し、Grafana がダッシュボードを読み直すこと）、仮名と高速再認証を使い始める手順（鍵のファイル、写しの保管、実機での確かめ）。前の版へ戻す流れ、高速再認証の文脈の分のメモリーの計測、Valkey を戻した後の動きの試験もこれから。
 - 残したもの（段階 6）: 各ノードの運用ガイドへの注記（HUP、Docker の更新での agent）、顧客を収容する前の作り直し（S5-2）。
