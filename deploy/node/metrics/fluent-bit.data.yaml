@@ -33,6 +33,10 @@ pipeline:
         - reason
         - source_id
         - eap_type
+        # 仮名の鍵の印（0〜15。PSEUDONYM_ISSUED・PSEUDONYM_ACCEPTED。古い鍵の仮名がまだ届くかを見る）
+        - key_indicator
+        # 端末が AKA-Client-Error を返したときに求めていたもの（EAP_CLIENT_ERROR。permanent_id は永続 ID を返さない端末）
+        - requested
       flush_interval_sec: 5
 
     - name: log_to_metrics

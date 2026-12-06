@@ -455,6 +455,65 @@
           "refId": "C"
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "仮名の受理（鍵の印別、1 時間の回数）",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 56
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (key_indicator) (increase(aka_auth_log_events_total{event_id=\"PSEUDONYM_ACCEPTED\"}[1h]))",
+          "legendFormat": "受理: 鍵の印 {{key_indicator}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (key_indicator) (increase(aka_auth_log_events_total{event_id=\"PSEUDONYM_ISSUED\"}[1h]))",
+          "legendFormat": "発行: 鍵の印 {{key_indicator}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "端末が断った要求（AKA-Client-Error、1 時間の回数）",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 56
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (requested) (increase(aka_auth_log_events_total{event_id=\"EAP_CLIENT_ERROR\"}[1h]))",
+          "legendFormat": "{{requested}}",
+          "refId": "A"
+        }
+      ]
     }
   ]
 }
