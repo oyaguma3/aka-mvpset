@@ -1,5 +1,8 @@
 # aka-radius の運用ガイドの logrotate の例と同じ（Fluent Bit のファイル。aka-vecgen のログも入る）
 /opt/aka-radius/deployments/logs_on_host/*.log {
+	# /opt の置き直し（git archive の tar）でこのディレクトリはグループが書ける権限（775）になる。
+	# su がないと logrotate は「安全でない権限」として全部のファイルを飛ばし、失敗で終わる（2026-12 に VPS で見つけた。LR1）
+	su root root
 	daily
 	rotate 14
 	compress

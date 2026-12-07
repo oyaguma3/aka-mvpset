@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 1 分ごとに、node_exporter の textfile collector に数値を書く（docs/deployment.md §9.2、確認事項 D12）。
-# コンテナの状態と healthcheck、dockerd と containerd の RSS、WireGuard のハンドシェイクの経過。
+# コンテナの状態と healthcheck、dockerd と containerd の RSS、WireGuard のハンドシェイクの経過、logrotate の失敗。
 set -uo pipefail
 dir=${AKA_TEXTFILE_DIR:-/var/lib/aka-textfile}
 tmp=$(mktemp "$dir/.aka.XXXXXX")
@@ -47,6 +47,12 @@ now=$(date +%s)
 		age = ($6 == 0) ? -1 : now - $6
 		printf "aka_wg_handshake_age_seconds{interface=\"%s\",peer=\"%s\"} %d\n", $1, $5, age
 	}'
+	# logrotate の最後の実行が失敗で終わっていないか（ログが切り替わらないと、ノードに溜まり、ops-pc にも届かない。LR1）
+	if [ -d /run/systemd/system ]; then
+		echo "# HELP aka_logrotate_failed logrotate.service が失敗の状態か（1 なら journalctl -u logrotate.service を見る）"
+		echo "# TYPE aka_logrotate_failed gauge"
+		if systemctl is-failed --quiet logrotate.service; then echo "aka_logrotate_failed 1"; else echo "aka_logrotate_failed 0"; fi
+	fi
 } > "$tmp"
 chmod 644 "$tmp"
 mv "$tmp" "$dir/aka.prom"

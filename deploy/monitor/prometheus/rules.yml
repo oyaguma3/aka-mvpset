@@ -88,6 +88,11 @@ groups:
         expr: aka_backup_last_run_failed > 0
         labels: {severity: warning}
         annotations: {summary: "{{ $labels.node }} の最後のバックアップで {{ $value }} 項目が失敗した"}
+      - alert: LogrotateFailed
+        expr: aka_logrotate_failed == 1
+        for: 30m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.node }} の logrotate が失敗で終わっている（ログが切り替わらず、ops-pc にも届かない。journalctl -u logrotate.service）"}
       - alert: ProbeFailing
         expr: aka_probe_consecutive_failures >= 3
         labels: {severity: critical}

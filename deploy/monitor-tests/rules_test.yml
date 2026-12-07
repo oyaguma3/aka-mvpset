@@ -187,3 +187,23 @@ tests:
         exp_samples:
           - labels: 'aka:reauth_success:rate5m'
             value: 0
+
+  # logrotate の失敗: 30 分続いたら発報し、次の実行が通れば消える（LR1。textfile の aka_logrotate_failed）。
+  - interval: 1m
+    input_series:
+      - series: 'aka_logrotate_failed{node="data"}'
+        values: '0x9 1x59 0x20'
+      - series: 'aka_logrotate_failed{node="edge-01"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: LogrotateFailed
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: LogrotateFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, node: data}
+            exp_annotations: {summary: "data の logrotate が失敗で終わっている（ログが切り替わらず、ops-pc にも届かない。journalctl -u logrotate.service）"}
+      - eval_time: 75m
+        alertname: LogrotateFailed
+        exp_alerts: []
