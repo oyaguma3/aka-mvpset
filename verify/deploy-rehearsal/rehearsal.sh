@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 配置のリハーサル（確認事項 D16）。検証機の 2 台目で、Debian 13 のコンテナを VPS の代わりにして deploy/ を通す。
-#   rehearsal.sh all | up | boot | apply | test | rollback | close | pull | move | monitor | teardown
+#   rehearsal.sh all | up | boot | apply | logrotate | test | rollback | close | pull | move | monitor | teardown
 # 置き場所: <W>/repo に aka-mvpset の deploy/ と verify/deploy-rehearsal/、作業は <W>/work（WORK で変えられる）。
 # ホストの設定は変えない。WireGuard はコンテナの中の wireguard-go、nftables はコンテナの名前空間の中だけ。
 # 結果は <作業>/results.tsv（番号、内容、PASS/FAIL）。
@@ -422,6 +422,23 @@ EOF
 	docker rm -f rh-alert-test > /dev/null
 }
 
+logrot() { # 置いた logrotate の設定が、VPS と同じ権限のログのディレクトリで失敗しない（2026-12 に VPS で見つけた。LR1）
+	# VPS では /opt/<リポジトリ> を git archive の tar で置くので、logs_on_host は作業ユーザーの持ち物で、グループが書ける（775）
+	echo "== logrotate（データ面・管理面のログのディレクトリは aka の持ち物で 775）"
+	local n d
+	for n in data mgmt; do
+		d=$(ex "$n" sed -n 's|^\(/[^ ]*\)/\*\.log .*|\1|p' /etc/logrotate.d/aka)
+		ex "$n" sh -c "mkdir -p '$d' && chown aka:aka '$d' && chmod 775 '$d' && rm -f '$d'/app.log* && echo line > '$d/app.log'"
+		expect_ok "L-$n-dry" "$n の logrotate の設定が、775 のディレクトリで誤りを出さない（dry-run）" \
+			sh -c "[ -n '$d' ] && ! docker exec rh-$n logrotate -d -s /tmp/lr.state /etc/logrotate.d/aka 2>&1 | grep -q '^error:'"
+		expect_ok "L-$n-run" "$n で logrotate が成功で終わり、ログが切り替わる（前のファイルができ、新しいファイルは空）" \
+			docker exec "rh-$n" sh -c "logrotate -f -s /tmp/lr.state /etc/logrotate.d/aka && ls '$d'/app.log-* > /dev/null && [ -e '$d/app.log' ] && [ ! -s '$d/app.log' ]"
+		# 確かめそのものの確かめ: su の行を外した設定は、同じディレクトリで断られる
+		expect_ok "L-$n-neg" "$n で su の行を外した設定は「安全でない権限」で断られる（この確かめが効いている）" \
+			sh -c "docker exec rh-$n sh -c \"grep -v '^[[:space:]]*su ' /etc/logrotate.d/aka > /tmp/lr-nosu; chmod 644 /tmp/lr-nosu; echo x > '$d/app.log'; logrotate -d -s /tmp/lr.state2 /tmp/lr-nosu 2>&1\" | grep -q 'insecure permissions'"
+	done
+}
+
 teardown() {
 	(cd "$W/monitor" 2> /dev/null && docker compose -p rh-monitor -f compose.yaml -f compose.rehearsal.yaml down -v > /dev/null 2>&1)
 	local n
@@ -434,10 +451,11 @@ teardown() {
 case ${1:-} in
 all)
 	: > "$RES"
-	up && boot && apply && test_net && rollback && close && pull && move && monitor
+	up && boot && apply && logrot && test_net && rollback && close && pull && move && monitor
 	echo "== 結果: PASS $(grep -c 'PASS$' "$RES") / $(wc -l < "$RES")"
 	;;
 up | boot | apply | close | pull | move | monitor | teardown | rollback) "$1" ;;
+logrotate) logrot ;;
 test) test_net ;;
-*) echo "使い方: rehearsal.sh all|up|boot|apply|test|rollback|close|pull|move|monitor|teardown" >&2; exit 2 ;;
+*) echo "使い方: rehearsal.sh all|up|boot|apply|logrotate|test|rollback|close|pull|move|monitor|teardown" >&2; exit 2 ;;
 esac

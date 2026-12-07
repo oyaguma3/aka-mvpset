@@ -24,7 +24,7 @@
 
 | ファイル | 内容 |
 |---|---|
-| `rehearsal.sh` | 台本（`all`・`up`・`boot`・`apply`・`test`・`rollback`・`close`・`pull`・`move`・`monitor`・`teardown`） |
+| `rehearsal.sh` | 台本（`all`・`up`・`boot`・`apply`・`logrotate`・`test`・`rollback`・`close`・`pull`・`move`・`monitor`・`teardown`） |
 | `Dockerfile.node`・`node-entry.sh` | ノードの役のイメージ（Debian 13.7、sshd） |
 | `svc.py` | 受け口（TCP・UDP で返事をする）と試し |
 | `results/` | 結果 |
@@ -39,14 +39,15 @@ cd ~/aka-work/deploy-rehearsal && repo/verify/deploy-rehearsal/rehearsal.sh all 
 
 結果は `work/results.tsv`。片付けは `rehearsal.sh teardown` の後に `work` を消し、`docker image prune -af`・`docker builder prune -af`。
 
-## 結果（2026-11-05、2026-12-04）
+## 結果（2026-11-05、2026-12-04、2026-12-07）
 
-**96 項目すべて PASS**（`results/results.tsv` の 101 行。描き出し `R-render` は 6 回。2026-12-04 に、`move` の段を足し、片付けた後に最初から `all` で通した。検証機の 1 台目で動かした）。2026-11-05 は `move` の段のない 62 項目で、すべて PASS だった。
+**102 項目すべて PASS**（`results/results.tsv` の 107 行。描き出し `R-render` は 6 回。2026-12-07 に、`logrotate` の段（6 項目）を足し、最初から `all` で通した。検証機の 1 台目で動かした）。2026-12-04 は `logrotate` の段のない 96 項目（`move` の段を足した回）で、すべて PASS だった。2026-11-05 は `move` の段のない 62 項目で、すべて PASS だった。
 
 | 番号 | 確かめたこと |
 |---|---|
 | B | `bootstrap.sh` が 5 ノードで終わる。`PermitRootLogin no`。作業ユーザー `aka` で公開のアドレスに入れる |
 | R・A | 描き出し。`apply-host.sh`（files・wg・nft）が 5 ノードで終わり、規則を当てた後に新しい SSH で確かめられる |
+| L | データ面と管理面の logrotate の設定が、VPS と同じ権限のログのディレクトリ（作業ユーザーの持ち物で、グループが書ける 775）で誤りを出さず、実際に動かすとログが切り替わる。`su` の行を外した設定は同じディレクトリで「安全でない権限」として断られる（この確かめが効いていること）。2026-12-07 に足した |
 | W | `wg-svc`: データ面と管理面がそれぞれ 3 つとハンドシェイクする。`wg-ops`: 監視ノードが 5 つとハンドシェイクする。エッジどうしはつながらない。監視ノードは中継しない |
 | P | 公開ポート（DNAT の後）: RADIUS はエッジからだけ、aka-vecgen・aka-radius の管理API は管理面からだけ、CRL の配布はエッジからだけ、エッジの管理API は管理面からだけ、テナントのポートはインターネットから、監視の画面は ops-pc からだけ。インターネットからの RADIUS とエッジの管理API は断る |
 | I | node_exporter は監視ノードからだけ。インターネットからの SSH（手元のアドレス以外）と 9100、`wg-svc` からの SSH は断る |
@@ -68,6 +69,8 @@ cd ~/aka-work/deploy-rehearsal && repo/verify/deploy-rehearsal/rehearsal.sh all 
 
 - **監視ノードの WireGuard を置き直すと、各ノードに届かない時間ができる**（2026-12-04、`move` の段の 1 回目）: 相手を足すために `wg-quick down`・`up` をすると、監視ノードは相手の今の場所を忘れる。keepalive しか流していない相手（各ノード）は、鍵の更新（最長で 2 分あまり）まで新しくつなぎ直さないので、その間は監視ノードから届かない（置き直した直後に測って 16 秒。監視ノードの次に送ったノードへの送り込みが 4 台とも失敗した）。`apply-host.sh` の `wg` の段を、動いていて相手だけが変わったときは `wg syncconf` で相手の足し引きだけを当てる形に直した。
 - 台本は、前の実行が終わってから流す。2026-12-04 に、1 回目の実行が監視の段を動かしている間に片付けて流し直し、古い実行が新しい実行の試験用のコンテナ（`rh-alert-test`）を消して M7 が失敗した（部品の不具合ではない。片付けてから最初から通し直した）。
+
+- **データ面と管理面の logrotate が、導入のときから毎日失敗していた**（2026-12-07 に VPS で見つけた）: ログのディレクトリ（`logs_on_host`）は `/opt` に置いたときの権限のまま、作業ユーザーの持ち物でグループが書ける（775）。logrotate は、`su` の指定がないとそういうディレクトリのファイルを「安全でない権限」として全部飛ばし、失敗で終わる。リハーサルは実物のログのディレクトリを持たず、logrotate を動かしていなかったので見えなかった。`deploy/host/logrotate/` の data・mgmt に `su root root` を足し、`logrotate` の段で、同じ権限のディレクトリで実際に切り替わることと、`su` を外すと断られることを確かめる形にした。失敗は `textfile.sh` の `aka_logrotate_failed` と警告 `LogrotateFailed` で分かる（手順書 §9.2・§10）。
 
 ## 確かめていないもの（5-3〜5-6 で VPS の上で確かめる）
 

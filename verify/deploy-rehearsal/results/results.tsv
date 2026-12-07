@@ -11,6 +11,12 @@ A-data	apply-host.sh（files wg nft）が data で終わり、新しい SSH で�
 A-mgmt	apply-host.sh（files wg nft）が mgmt で終わり、新しい SSH で確かめられる	PASS
 A-edge-01	apply-host.sh（files wg nft）が edge-01 で終わり、新しい SSH で確かめられる	PASS
 A-edge-02	apply-host.sh（files wg nft）が edge-02 で終わり、新しい SSH で確かめられる	PASS
+L-data-dry	data の logrotate の設定が、775 のディレクトリで誤りを出さない（dry-run）	PASS
+L-data-run	data で logrotate が成功で終わり、ログが切り替わる（前のファイルができ、新しいファイルは空）	PASS
+L-data-neg	data で su の行を外した設定は「安全でない権限」で断られる（この確かめが効いている）	PASS
+L-mgmt-dry	mgmt の logrotate の設定が、775 のディレクトリで誤りを出さない（dry-run）	PASS
+L-mgmt-run	mgmt で logrotate が成功で終わり、ログが切り替わる（前のファイルができ、新しいファイルは空）	PASS
+L-mgmt-neg	mgmt で su の行を外した設定は「安全でない権限」で断られる（この確かめが効いている）	PASS
 W1	データ面の wg-svc が管理面とエッジ 2 台の 3 つとハンドシェイクする	PASS
 W2	管理面の wg-svc がデータ面とエッジ 2 台の 3 つとハンドシェイクする	PASS
 W3	監視ノードの wg-ops が 4 ノードと ops-pc の 5 つとハンドシェイクする	PASS
