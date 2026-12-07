@@ -320,13 +320,13 @@ deploy/bin/push-host "$WORK/out" mon files node monitor
 
 | スクリプト | 間隔 | 数値 |
 |---|---|---|
-| `textfile.sh` | 1 分 | `aka_docker_up`、`aka_container_running`・`aka_container_healthy`（再起動の方針のあるコンテナ）、`aka_process_rss_bytes`（dockerd・containerd）、`aka_wg_handshake_age_seconds` |
+| `textfile.sh` | 1 分 | `aka_docker_up`、`aka_container_running`・`aka_container_healthy`（再起動の方針のあるコンテナ）、`aka_process_rss_bytes`（dockerd・containerd）、`aka_wg_handshake_age_seconds`、`aka_logrotate_failed`（`logrotate.service` が失敗の状態か） |
 | `certs.sh` | 1 時間 | `aka_cert_not_after_seconds`（各ノードの管理API などのサーバー証明書、エッジのテナントのサーバー証明書）、`aka_crl_next_update_seconds`（エッジのテナントの CA の束の CRL） |
 | `backup.sh` | 毎日 2:30 | `aka_backup_last_success_seconds`、`aka_backup_last_run_failed` |
 | `probe.sh`（監視ノード） | 1 分 | `aka_probe_success`、`aka_probe_consecutive_failures`、`aka_probe_last_run_seconds` |
 
 - `certs.sh` は `openssl s_client` でサーバー証明書を読む。mTLS の口は TLS 1.3 ではクライアント証明書を求める前に証明書が届くので読めるが、**各ノードのログに 1 時間に 1 回、クライアント証明書のない接続の拒否が出る**（aka-radius の `ADMIN_CLIENT_REJECTED` など。送信元は自分のアドレス）。radsec-ca の管理API はホストに公開しないので、コマンド（`server-cert`）で読む。
-- 警告の規則は `deploy/monitor/prometheus/rules.yml`: ノードが落ちた、ディスク 80%、メモリー、エッジの使用量が容量の目安 2.8 GiB 超（30 分。T5-25）、数値が 5 分古い、Docker に届かない、コンテナが止まった・unhealthy、エッジの dockerd・containerd が 400 MiB 超（決定事項 28）、ハンドシェイクが 180 秒より古い、aka-ossbss の公開のホスト名に届かない、証明書の期限 14 日前、CRL の次の更新まで 2 日、バックアップが 26 時間ない・失敗、外形監視が 3 回続けて失敗・結果が 5 分ない。アプリの数からの警告は §9.5。
+- 警告の規則は `deploy/monitor/prometheus/rules.yml`: ノードが落ちた、ディスク 80%、メモリー、エッジの使用量が容量の目安 2.8 GiB 超（30 分。T5-25）、数値が 5 分古い、Docker に届かない、コンテナが止まった・unhealthy、エッジの dockerd・containerd が 400 MiB 超（決定事項 28）、ハンドシェイクが 180 秒より古い、aka-ossbss の公開のホスト名に届かない、証明書の期限 14 日前、CRL の次の更新まで 2 日、バックアップが 26 時間ない・失敗、logrotate が失敗で終わっている（30 分。`LogrotateFailed`。§10）、外形監視が 3 回続けて失敗・結果が 5 分ない。アプリの数からの警告は §9.5。
 
 ### 9.3 Slack への通知
 
@@ -405,7 +405,8 @@ deploy/bin/push-host "$WORK/out" mon files monitor  # 取り先 fluent-bit、規
 - aka-radius の Valkey を写しから戻したとき（仮名の鍵のファイルはそのまま）: 発行済みの仮名は読める（対応表を持たず、鍵で読むため）。高速再認証の文脈は写しの時点のものに戻るので、端末が今持っている再認証 ID は使えず、次の認証がフル認証になる（通らなくなることはない。aka-radius の運用ガイド 10 章・13.4）。この動きは、手元の検証環境で戻して確かめた（2026-12-06。概要 §20.7、`verify/reauth/results/recovery.txt`）。戻った文脈は、端末がその後に使い終えた再認証 ID のままなので、「再認証 ID は 1 回で使い切り」は戻しをまたぐと成り立たない（通れるのはその文脈の鍵を持つ端末だけで、次のフル認証で置き換わる。製品は変えない。概要 §18.17 の SR8）。鍵のファイルも失ったときは、保管した写しから戻せば発行済みの仮名で通り、戻せなければ永続 ID を返さない設定の端末がつながらなくなる（§13）。
 - 同じスクリプトが、ログと監査ログの圧縮した前の日までのもの（logrotate の `*.gz`、監査ログの `audit-*.jsonl.gz`）を `/srv/aka-pull/logs/<名前>/` に写す（ノードの 14 日分と同じ）。対象は `/etc/aka/export.list`。
 - ops-pc が毎日取りに行く（§11）。各ノードの `pull` は `rrsync -ro /srv/aka-pull` だけを動かせる（読むことしかできない）。**5-1 の確認事項 D13 の「ACL で読み取りだけを与える」は、各ノードのファイルの作り方（600 で作るもの）に左右されるので、root が `/srv/aka-pull` に写す形に改めた。**
-- logrotate の設定は各ノードの運用ガイドの例のまま（`deploy/host/logrotate/`）。
+- logrotate の設定は各ノードの運用ガイドの例に、データ面と管理面だけ `su root root` を足したもの（`deploy/host/logrotate/`）。**データ面と管理面のログのディレクトリ（`logs_on_host`）は、`/opt` に置いたときの権限のまま作業ユーザーの持ち物でグループが書ける（775）ので、`su` の指定がないと logrotate は「安全でない権限」として全部のファイルを飛ばし、失敗で終わる。** 2026-12-07 に VPS で、導入のとき（11-12）から毎日失敗していたのを見つけた（ログが 1 本のまま大きくなり、圧縮した前の日までのログを写す作りなので、この 2 台のアプリのログが ops-pc に届いていなかった。ログそのものは失っていない）。直して手で 1 回動かし、Fluent Bit が新しいファイルに書き続けることを確かめた。ディレクトリの権限を直す方法は、`/opt` を置き直すたびに戻るので採らない。エッジのログのディレクトリは root の持ち物（755）なので当たらない。
+- logrotate の失敗は、`aka_logrotate_failed`（§9.2）と警告 `LogrotateFailed` で分かる。出たら `journalctl -u logrotate.service` を見て、直した後に `sudo systemctl start logrotate.service` で 1 回動かす（失敗の状態は次の実行まで残る）。
 
 ## 11. ops-pc（監視用の PC の役）
 
@@ -615,6 +616,7 @@ aka-ossbss の運用ガイド 14.3 の順に、本書の手順を当てる。
 - 6-0（VPS の上。概要 §18.14）: エッジを 1 台ずつ上げてもテナントのコンテナが作り直されないこと、古いテナントを aka-ossbss で選んで今の形に反映し直し、前の形に戻せること（§8.4）、エッジのバックアップを radsec-edge を止めずに取れること（§10）。
 - 6-1（VPS の上と CI。概要 §18.14）: データ面・管理面の Fluent Bit がログの `event_id` を数え、Prometheus が取り、外形監視の認証が数えられること、警告の規則（promtool の試験）、ダッシュボード（§9.5）。CI で束を作り、artifact を取って `SHA256SUMS` で確かめられること（§7）。
 - ops-pc を移す準備（2026-12。確認事項 OP1〜OP6。リハーサルの `move` の段で確かめた。VPS と実物の PC にはまだ当てていない）: ops-pc を 2 台まで並べる描き出し、作業ユーザーの鍵を `files` の段で置き直す、`wg` の段が動いている WireGuard には相手の足し引きだけを当てる（§4.1）、取得の失敗と取得が動いていないことの Slack への知らせ、移す手順（§11.1）と置く PC の前提（§11）。今の ops-pc（検証機の 2 台目）には、2026-12-04 に新しいイメージと `state/slack-webhook` を入れた（VPS の側は変えていない。入れ替えの後、手元から各ノードに入れ、手の取得が 5 台とも通り、試しの知らせが Slack に届く形で送れた）。ミニPC のディスクは起動のたびにパスフレーズで開け（OP9）、作業用の SSH の鍵はパスフレーズなしにする（OP10）。
+- 2026-12-07 に VPS で見つけて直したもの（LR1）: データ面と管理面の logrotate が導入のときから失敗していた（ログのディレクトリがグループの書ける権限のため。§10）。設定に `su root root` を足し、失敗を数値と警告（`aka_logrotate_failed`・`LogrotateFailed`。§9.2）にし、リハーサルに確かめの段（`logrotate`）を足した。リハーサルは systemd と実物のログのディレクトリを持たないので、導入のときには見えなかった。
 - v1.3.0 に向けた手順（2026-12。確認事項 MD4・MD5。§8.7・§8.8、§9.4・§9.5、§10・§12・§13 の仮名の鍵）: 手元の検証環境（`verify/reauth/`）で確かめたのは、設定を変えなければ仮名も再認証 ID も渡さないこと、鍵のファイルの作り方と読み直し、仮名と高速再認証の動き、束の eapaka_test が前の版の aka-radius を失敗と判定し新しい版では通ること、アプリの数の規則（promtool の試験）。ファイル 1 つのマウントは、置き換えた後もコンテナを作り直すまで前の中身を見せること（アプリの数の数え方の設定の置き直しに当たる。§8.7 の 7）を、手元の Docker で確かめた。**VPS ではまだ何も行っていない**（VPS は v1.2.0 のまま）。
 - v1.3.0 で残したもの（VPS の段で確かめ、結果をここに足す）: データ面の aka-radius の入れ替え（aka-radius のイメージだけを取り出して読み込む、作り直される範囲と止まる時間、外形監視が途切れないこと）、監視ノードの eapaka_test の入れ替え、アプリの数の部品の置き直し（`files` の段で 2026-12 に足した部品が初めて VPS に置かれる、Fluent Bit の作り直し、Grafana がダッシュボードを読み直すこと）、仮名と高速再認証を使い始める手順（鍵のファイル、写しの保管、実機での確かめ）。前の版へ戻す流れもこれから。高速再認証の文脈の分のメモリーと、Valkey を戻した後の動きは、手元の検証環境で確かめた（概要 §20.7）。VPS での時間（バックアップ、読み込み）は VPS の段で見る。
 - 残したもの（段階 6）: 各ノードの運用ガイドへの注記（HUP、Docker の更新での agent）、顧客を収容する前の作り直し（S5-2）。
