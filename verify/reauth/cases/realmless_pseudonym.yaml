@@ -1,0 +1,13 @@
+version: 1
+name: realmless_pseudonym
+description: realm のない仮名（ほかの EAP サーバーの形）で始めても拒否せず、AT_PERMANENT_ID_REQ で永続 ID を求め、永続 ID で認証できる
+identity: "2abababababababababab"
+identity_store: { persist: false }
+expect:
+  result: accept
+  identity_requests: [permanent]
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose

@@ -124,6 +124,7 @@ B（末尾 2。EAP-AKA'）は、仮名を持っているときは永続 ID を�
 | `pseudonym_1_issue`〜`pseudonym_5_use_aka_prime` | 次の仮名を受け取る、仮名で始めると AKA-Identity なしでフル認証になる、仮名は使うたびに替わる | `pseudonym`（`pseudonym_1_issue`・`pseudonym_4_…` は再認証 ID を受け取らないことも見る） |
 | `pseudonym_6_unknown`・`pseudonym_lost_key` | 読めない仮名・鍵を外した世代の仮名では、永続 ID を求められて通る | 鍵のファイルがあればどれでも |
 | `reauth_id_unknown` | 知らない再認証 ID は、仮名か永続 ID、次に永続 ID を求められてフル認証になる | どれでも |
+| `realmless_reauth_id`・`realmless_pseudonym` | realm のない再認証 ID・仮名（ほかの EAP サーバーが realm を付けずに渡した ID を持ったままの端末の役）も拒否されず、ID を求め直されてフル認証になる（aka-radius の設計概要 §17.1 の W1。結果は `results/realmless.txt`） | どれでも |
 | `reauth_1_issue`〜`reauth_3_chain`、`reauth_9_…`〜`reauth_b_…` | 再認証 ID を受け取り、高速再認証が通り（MSK と Access-Accept の鍵の一致）、続けて通る。EAP-AKA' も | `both` |
 | `reauth_4_reuse`・`reauth_7_after_failure` | 使用済みの再認証 ID、失敗した再認証の ID はフル認証になる | `both` |
 | `reauth_5_counter_too_small` | 端末が AT_COUNTER_TOO_SMALL を返すと、同じ会話でフル認証になる | `both` |

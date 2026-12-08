@@ -1,0 +1,24 @@
+realm のない仮名・再認証 ID（2026-12-08。手元の検証環境。発行の設定は both）
+
+きっかけ: 実機の確かめで、ほかの EAP サーバーが realm を付けずに渡した再認証 ID を持ったままの端末が、
+その ID を realm なしで出し、最初の Identity で拒否された（EAP_IDENTITY_INVALID、missing realm in identity）。
+
+直す前（aka-radius 4f08a70）
+  FAIL realmless_reauth_id   … Access-Reject（EAP_IDENTITY_INVALID）
+  FAIL realmless_pseudonym   … Access-Reject（EAP_IDENTITY_INVALID）
+  PASS reauth_id_unknown     （realm つきの知らない再認証 ID）
+  PASS pseudonym_6_unknown   （realm つきの読めない仮名）
+  auth のログ: EAP_IDENTITY_INVALID 2、EAP_FULLAUTH_ID_REQUESTED 1、EAP_PERMANENT_ID_REQUESTED 2
+
+直した後（aka-radius の realm のない ID を受ける変更の作業ツリー）
+  PASS realmless_reauth_id   … フル認証の ID を求める → 永続 ID を求める → フル認証
+  PASS realmless_pseudonym   … 永続 ID を求める → フル認証
+  PASS reauth_id_unknown
+  PASS pseudonym_6_unknown
+  auth のログ: EAP_IDENTITY_INVALID 0、REAUTH_FALLBACK（no_context）2、PSEUDONYM_UNREADABLE（format）2、
+              EAP_FULLAUTH_ID_REQUESTED 2、EAP_PERMANENT_ID_REQUESTED 4
+
+変わらないことの確かめ（直した後。同じ環境で続けて）
+  PASS full_aka、full_aka_prime、reauth_1_issue、reauth_2_use、reauth_3_chain、reauth_4_reuse、
+       reauth_5_counter_too_small、reauth_9_issue_aka_prime、reauth_a_use_aka_prime
+  （どれも eapaka_test の MUST の規則の違反なし。realm つきの再認証 ID での高速再認証は今までどおり通る）

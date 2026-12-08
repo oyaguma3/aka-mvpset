@@ -1,0 +1,14 @@
+version: 1
+name: realmless_reauth_id
+description: realm のない再認証 ID（ほかの EAP サーバーが realm を付けずに渡した ID を持ったままの端末）で始めても拒否せず、AT_FULLAUTH_ID_REQ、続けて AT_PERMANENT_ID_REQ で永続 ID を求め、フル認証になる
+identity: "4abababababababababab"
+identity_store: { persist: false }
+expect:
+  result: accept
+  auth_type: full
+  identity_requests: [fullauth, permanent]
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose
