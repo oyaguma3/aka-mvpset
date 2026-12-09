@@ -3,7 +3,7 @@
 aka-radius の仮名認証と高速再認証（aka-radius の設計概要 §8.5・§8.6）を、手元の Docker で確かめる道具と結果。
 試験の道具 [eapaka_test](https://github.com/oyaguma3/eapaka_test) を端末と AP の役にして、エッジの代わりの radsecproxy を通して aka-radius に認証を流す。
 
-実機（AP と端末）と VPS での確かめは、ここには含まない。
+実機（AP と端末）の確かめは、別の EAP サーバーを相手にした基準取りが [hostapd/](hostapd/README.md)、VPS の aka-radius を相手にしたものが [vps/](vps/README.md)。
 
 ## 作り
 
