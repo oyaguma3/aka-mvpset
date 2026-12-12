@@ -1,6 +1,6 @@
 module github.com/oyaguma3/aka-mvpset/verify/scale
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/oyaguma3/eapaka_test v0.2.0
