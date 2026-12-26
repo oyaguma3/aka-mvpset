@@ -280,7 +280,7 @@ sudo nft delete table inet aka_at10 && sudo systemctl stop aka-at10-undo.timer
 | 製品 | 確かめた日 | 結果 |
 |---|---|---|
 | Ubiquiti UniFi（U7 Lite、UniFi OS Server） | 2026-11-17〜19（予行）、2026-12-07〜09（仮名と高速再認証、切り替え） | AT-01〜AT-12 は通る（AT-12 は 11-17 の夜に FAIL、エッジの直しの後の 11-18 の夜にやり直して PASS）。AT-20〜AT-22 も通る。気をつけることは 11.1 |
-| Box（RadSec のプロキシを手前に置く形。[Box の手順書](box-guide.md)。OpenWrt 25.12 の radsecproxy のパッケージ。AP は上の UniFi で、プロキシまでは平文の RADIUS） | 2026-12-14 | グループ（用途 `box`）の証明書で primary と secondary の 2 本がつながり（AT-01）、端末 2 台（Android のスマートフォン、Linux の wpa_supplicant）で EAP-AKA が通る（AT-02。再同期の AT-04 を含む）。Accounting の Start・Interim・Stop が届き、高速再認証も 1 回通った。ほかの項目は流していない。気をつけることは 11.3 |
+| Box（RadSec のプロキシを手前に置く形。[Box の手順書](box-guide.md)。OpenWrt 25.12 の radsecproxy のパッケージ。AP は上の UniFi で、プロキシまでは平文の RADIUS） | 2026-12-14、2026-12-27（切り替え） | グループ（用途 `box`）の証明書で primary と secondary の 2 本がつながり（AT-01）、端末 2 台（Android のスマートフォン、Linux の wpa_supplicant）で EAP-AKA が通る（AT-02。再同期の AT-04 を含む）。Accounting の Start・Interim・Stop が届き、高速再認証も 1 回通った。2026-12-27 に、Box の手順書を通した 2 台の Box で AT-10（primary を止めている間の認証が secondary を通る）も通った。ほかの項目は流していない。気をつけることは 11.3 |
 | ほかの製品 | — | 未確認。§9.5 の条件を、収容するときに確かめて足す |
 
 端末の種類ごとの確かめ（EAP-AKA の ID の扱い。v1.3.0 から）は 11.2。
@@ -346,11 +346,13 @@ AP は平文の RADIUS を話し、拠点に置いた Box（radsecproxy）がエ
 | AT-01 | Box の画面で上流サーバーが 2 つとも「接続済み」、aka-ossbss の AP・グループの一覧で、そのグループの primary と secondary がどちらも「接続中」。片方が「-」のままなら、Box の手順書 9 章の表 |
 | AT-05 | AP が送った NAS-Identifier がそのまま aka-radius に届く（AP が送らないときだけ、エッジがグループの値を入れる）。ルールで AP を指すときは、AP の送る値で書く |
 | AT-09 | エッジから見える送信元は、Box のいる拠点の公開のアドレス 1 つ。送信元の範囲は、そのアドレスで書く |
-| AT-10 | 切り替えるのは AP ではなく Box。primary を止めている間の認証が secondary を通ることと、通るまでの時間を記録する（まだ測っていない） |
+| AT-10 | 切り替えるのは AP ではなく Box。primary を止めている間の認証が secondary を通ることと、通るまでの時間を記録する。Box は両方のエッジに接続を張ったまま、止まった側を自分で見分けるので、待つのは止めた直後の最初の要求だけ（確かめた環境で約 22 秒）。その後と、ポートが閉じた形（10.1 の reject）では、待ちなしで secondary を通った。AP を直接つなぐ形と違い、止めてから時間をおいて認証を起こしても通る。戻すと、Box は primary を使う形に自分で戻る |
 | AT-11 | 差し替えは Box の上で行う（Box の手順書 10.1。新しい鍵と CSR を Box で作り、TLS のファイルを切り替える）。切り替えで Box の radsecproxy が起動し直すので、つなぎ直しの時間を記録する（まだ測っていない） |
 | AT-12 | Box を通した形での一晩の維持は、まだ測っていない。AP と Box の間（平文の RADIUS）は接続を張らないので、見るのは Box とエッジの間の 2 本 |
 
 確かめた結果（2026-12-14。OpenWrt 25.12 の radsecproxy のパッケージ。AP は 11.1 の製品）: グループ（用途 `box`）の証明書で primary と secondary の 2 本がつながり、端末 2 台で EAP-AKA のフル認証と Accounting が通り、うち 1 台で高速再認証も通った。シークレットは `radsec`、ポートはテナントのポート（AP を直接つなぐときと同じ）。
+
+確かめた結果（2026-12-27。Box の手順書を最初から通した 2 台の Box。AP と端末は同じ）: AT-01・AT-02・AT-05 と AT-10 が通り、Accounting の Start・Interim・Stop が届いた（翌日の利用の集計は見ていない）。AT-10 の時間と止め方ごとの結果は、Box の手順書 11 章の表。
 
 **Box の画面（クイック設定）を使わず、radsecproxy の設定を手で書くとき**は、次の 3 つに気をつける（クイック設定は、この形で設定を作る）。
 
