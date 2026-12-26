@@ -13,11 +13,12 @@ aka-ossbss の顧客の入口（テナントの利用者が Cloudflare Access �
 |---|---|
 | `drive.sh` | 手元で動かす台本（段は下の表） |
 | `login.sh` | 検証機の側の補助（compose の用意、起動、SQL、ログ、compose のネットワークの中からの curl、片付け） |
+| `login-vps.sh` | 検証環境の VPS の管理面の側の補助（`VPS=1`。読むだけ。下の「検証環境の VPS を相手にした通し」） |
 | `ui/lib.js` | 画面の台本の共通の部品（`/*LIB*/` に差し込む） |
 | `ui/*.js` | 画面の台本（運用の入口の操作、登録、ログイン、締め出し、自分の画面） |
 | `pw-config.json` | playwright-cli の設定（手元の Chrome を使う） |
 | `refs.env` | 相手の aka-ossbss のコミット |
-| `results/` | 結果（ホスト名・アドレス・メールを伏せたもの） |
+| `results/` | 結果（ホスト名・アドレス・メールを伏せたもの）。`results.tsv` は検証機（2026-11-29）、`results-vps.tsv` は検証環境の VPS（2026-12-26） |
 
 手元の作業場所 `$WORK`（公開しない）に `site.env` を置く: `OPS`・`CUST`（2 つの入口の URL）、`ADMIN_EMAIL`（Access でログインするシステム管理者）、`OSSBSS_ACCESS_TEAM_DOMAIN`・`OSSBSS_ACCESS_AUD`、`HOME_IP`（手元の回線の公開のアドレス）。検証機の Tunnel のトークンは、利用者が端末で `~/aka-work/login-lab/tunnel-token` に置く。
 
@@ -81,3 +82,31 @@ WORK=<作業場所> verify/login/drive.sh <段>
 - R の招待のリンクから、端末の中の認証器（同期しないパスキー）で登録し、パスキーでログインした。DB の記録は、種類 platform、transports `internal`、旗 5（UP・UV。BE・BS なし）、カウンター 1、複製の疑い 0。
 - 自分の画面で、同期されるパスキー（パスワード マネージャーに保存。監査ログの `synced` が true）を足し、続けて削除した。削除の後、パスワード マネージャーの側に「このサイトから削除され、まもなくここでも削除される」という知らせが出た（Signal API の `signalUnknownCredential` が届いた）。
 - 監査ログ: `invite.use`、`credential.passkey.add`（2 回。`synced` は false と true）、`login.success`（方式 passkey）、`credential.passkey.remove`。
+
+## 検証環境の VPS を相手にした通し（2026-12-26。v1.5.0 の候補）
+
+検証機の compose ではなく、配置済みの検証環境の VPS（管理面の aka-ossbss。aka-provisioner と下流がつながっている形）で顧客の入口を開き、同じ台本を流した（aka-mvpset の確認事項 V5-9・S3-4）。
+
+```bash
+WORK=<作業場所> VPS=1 TENANT='<既にあるテナントの名前>' verify/login/drive.sh <段>
+```
+
+- `VPS=1` では、管理面の補助は `login-vps.sh`（`ps`・`sql`・`logs`・`curl`・`audit` だけ）で、**compose の用意・起動・停止・片付けをしない**（`prepare` は補助を管理面の `~/aka-login` に置くだけ、`up` は今のログを見るだけ）。顧客の入口は、aka-ossbss の運用ガイド 15.1 の手順で先に開いておく。ノードへは配置の作業場所の `ssh_config`（`AKA_SSH_CONFIG`）で入る。
+- 試験の利用者（A・B・R）は、`TENANT` に渡した既にあるテナントに足し、`clean` で画面から削除する（`ui/delete-users.js`。テナントを作らないので、課金の事実は増えない）。`KEEP_OPS=1` を付けると、運用の入口のセッションは開いたままにする。
+- `role` の段は、運用の入口にログインしたシステム管理者の役割を SQL で数秒だけ変えて戻す。`lock-remote` は、手元の回線を顧客の入口のパスワードのログインから締め出して解除する。`ratelimit` は、手元の回線が Cloudflare に 10 秒ほどブロックされる。
+- `PW_CONFIG` で playwright-cli の設定を差し替えられる。
+
+結果: aka-ossbss `0696589`、cloudflared 2026.10.3。**54 項目すべて PASS**（項目ごとの最後の結果。記録は `results/results-vps.tsv`）。製品の不具合はなかった。
+
+| こと | 中身 |
+|---|---|
+| ハッシュの値 | 管理面（4 GB の VPS）で、起動のログの `password hash` が `m=131072,t=6,p=4` で 285 ms、`t=8` で 314 ms、`t=10` で 372〜415 ms。目安（300〜500 ms）の中ほどになる `m=131072,t=10,p=4` にした |
+| 画面の題 | `OSSBSS_SITE_NAME` を設定した。運用の入口と顧客の入口（ログインの画面を含む）のタブとヘッダーが題になり、フッターは `aka-ossbss <版>` のまま |
+| 実物の利用者 | テナント管理者 1 人が、招待のやり直し → パスワード＋確認コード（認証アプリ）の登録 → ログイン → ダッシュボードまで通った |
+| 開いた後の運用の入口 | テナントの利用者は 403 で断られ、顧客の入口へ案内される（H4）。システム管理者は今までどおり Access で入る |
+
+通しの途中で分かったこと（製品の外。配置の手順書に書く）:
+
+- **公開ホスト名を別の Tunnel へ付け替えると、DNS のレコードが消えることがある。** 付け替えの後、顧客のホスト名が権威サーバーで引けず、CNAME を足し直した。その前に名前を引いたリゾルバーは「名前なし」の答えを覚える（ゾーンの設定で最長 30 分）。付け替えの後は、権威サーバーで引けることを先に確かめる。待てないときは、curl の `--resolve`（`.curlrc` の `resolve`）と Chrome の `--host-resolver-rules` で接続先を教えれば、通しは進められる（接続先は IPv6 にする。IPv4 にすると、記録の接続元が手元の IPv4 になる）。
+- **Cloudflare のメールアドレスの難読化（Email Address Obfuscation）が有効だと、画面の HTML の中のメールアドレスが書き換えられる**（`__cf_email__` の要素と、`/cdn-cgi/` のスクリプトの読み込みが足される。ブラウザーでは元のとおりに見える）。HTML を文字で照らす台本は、メールアドレスで行を探せない（`ui/delete-users.js` はアカウントの番号で探す）。本番のゾーンでは、2 つの入口のホスト名でこの機能を切ることを勧める（途中で HTML を書き換えさせない）。
+- 接続元の記録（R1）は、1 回目は FAIL だった。DNS の切り分けのために IPv4 の接続先へ手で送った要求が、アクセスログに手元の IPv4 で残ったため（記録は正しい）。台本が、手元の回線の IPv4（`HOME_IP4`）も手元として数えるようにした。

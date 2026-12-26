@@ -6,6 +6,10 @@
 #
 # $WORK/site.env（公開しない）: OPS（運用の入口の URL）、CUST（顧客の入口の URL）、ADMIN_EMAIL、OSSBSS_ACCESS_TEAM_DOMAIN、OSSBSS_ACCESS_AUD、
 # HOME_IP（手元の回線の公開のアドレス）。LOCAL=1 なら、手元で動かした aka-ossbss（開発用の設定。LOCAL_LOG・LOCAL_DB）を相手に台本だけを試す。
+# VPS=1 なら、検証環境の VPS の管理面（配置済みの aka-ossbss。/opt/aka-ossbss）を相手にする: 補助は login-vps.sh（SQL・ログ・curl・監査ログを読むだけ）で、
+# compose の用意・起動・片付け（DB を消す）はしない。顧客の入口は、運用ガイド 15.1 の手順で先に開いておく。TENANT に既にあるテナントの名前を渡す。
+# PW_CONFIG で playwright-cli の設定を差し替えられる（手元のリゾルバーが顧客のホスト名の「名前なし」を覚えている間、Chrome に
+# --host-resolver-rules で接続先を教える、など）。
 # 段は README の表。結果は $WORK/results.tsv（時刻・項目・PASS/FAIL/INFO・内容）、画面の台本の出力は $WORK/out/（600。トークンを含む）。
 set -uo pipefail
 T=$(cd "$(dirname "$0")" && pwd)
@@ -16,6 +20,9 @@ chmod 700 "$WORK" "$WORK/out"
 RES=$WORK/results.tsv
 REMOTE='~/aka-work/login'
 LOCAL=${LOCAL:-}
+VPS=${VPS:-}
+VPS_HOST=${VPS_HOST:-aka-mgmt}
+VPS_SSH() { ssh -o ConnectTimeout=15 -F "${AKA_SSH_CONFIG:-$HOME/aka-deploy/ssh_config}" "$VPS_HOST" "$@"; }
 TENANT=${TENANT:-lg-t1}
 # 利用者（顧客の入口）。A はパスワード＋確認コード、B はパスキー、R は実物の端末の試し（V6）
 EA=lg-a@example.com EB=lg-b@example.com ER=lg-real@example.com
@@ -30,6 +37,10 @@ note() { printf '%s\t%s\tINFO\t%s\n' "$(date +%T)" "$1" "$2" | tee -a "$RES"; }
 L() {
 	local q="" a
 	for a in "$@"; do q="$q $(printf '%q' "$a")"; done
+	if [ -n "$VPS" ]; then
+		VPS_SSH "bash \$HOME/aka-login/login-vps.sh$q" < /dev/null
+		return
+	fi
 	ssh -o ConnectTimeout=15 simwifi "cd $REMOTE/tools && ./login.sh$q" < /dev/null
 }
 sql() {
@@ -48,7 +59,7 @@ PW() {
 }
 open_browser() { # <利用者>
 	PW "$1" list 2> /dev/null | grep -q "lg-$1" && return 0
-	PW "$1" open --config="$T/pw-config.json" --idle-timeout 0 > /dev/null 2>&1
+	PW "$1" open --config="${PW_CONFIG:-$T/pw-config.json}" --idle-timeout 0 > /dev/null 2>&1
 }
 # UI <利用者> <台本> [引数...]: 台本に共通の部品と値を差し込んで動かし、結果の行を results.tsv に、out を $WORK/out/<台本>.json に書く
 UI() {
@@ -95,7 +106,7 @@ if d:
 # newpw: 新しいパスワードを作り、記録に出ないかを調べる値の一覧（out/passwords.txt）に足す
 newpw() { python3 -I -c 'import secrets,os; p="Lg-"+secrets.token_urlsafe(15); fd=os.open(os.path.join(os.environ["WORK"],"out","passwords.txt"), os.O_WRONLY|os.O_CREAT|os.O_APPEND, 0o600); os.write(fd,(p+"\n").encode()); print(p)'; }
 # ishome <値（カンマ区切り）>: どれも手元の回線（アドレスそのものか、試行を数える単位の /64）なら 0
-ishome() { local v IFS=,; [ -n "$1" ] || return 1; for v in $1; do [ "$v" = "$HOME_IP" ] || [ "$v" = "${HOME_UNIT:-$HOME_IP}" ] || return 1; done; }
+ishome() { local v IFS=,; [ -n "$1" ] || return 1; for v in $1; do [ "$v" = "$HOME_IP" ] || [ "$v" = "${HOME_UNIT:-$HOME_IP}" ] || [ "$v" = "${HOME_IP4:-$HOME_IP}" ] || return 1; done; }
 hn() { ishome "$1" && echo 手元の回線 || echo "$1"; }
 aid() { sql "SELECT id FROM accounts WHERE email='$1'"; }
 users_json() { printf '[{"key":"a","email":"%s","role":"tenant_user"},{"key":"b","email":"%s","role":"tenant_admin"},{"key":"r","email":"%s","role":"tenant_user"}]' "$EA" "$EB" "$ER"; }
@@ -172,6 +183,11 @@ me) # A: 自分の画面、再確認とトークンの入れ替え、前のト�
 	UI a2 expect-login M7 "終えられた端末は、次の画面でログインの画面へ送られる" /me
 	;;
 prepare) # 検証機に作業場所・補助・値を置き、compose を置く（Tunnel のトークンは利用者が ~/aka-work/login-lab/tunnel-token に置いておく）
+	if [ -n "$VPS" ]; then # VPS: 読むだけの補助を置く（compose には触れない）
+		VPS_SSH 'mkdir -p ~/aka-login && cat > ~/aka-login/login-vps.sh && chmod 700 ~/aka-login/login-vps.sh' < "$T/login-vps.sh"
+		L ps
+		exit 0
+	fi
 	ssh simwifi "mkdir -p $REMOTE/tools $REMOTE/ossbss" < /dev/null
 	git -C ~/projects/aka-ossbss archive "${OSSBSS_REF:?}" compose.yaml .env.example | ssh simwifi "tar x -C $REMOTE/ossbss"
 	scp -q "$T/login.sh" simwifi:aka-work/login/tools/
@@ -179,9 +195,11 @@ prepare) # 検証機に作業場所・補助・値を置き、compose を置く�
 	ssh simwifi "docker pull -q curlimages/curl:8.11.1 > /dev/null" < /dev/null
 	L setup
 	;;
-up) # compose を起動し、起動のログ（運用ガイド 2.3・15.1 の 4）を見る
-	L up
-	sleep 5
+up) # compose を起動し、起動のログ（運用ガイド 2.3・15.1 の 4）を見る（VPS では起動せず、今のログを見るだけ）
+	if [ -z "$VPS" ]; then
+		L up
+		sleep 5
+	fi
 	L logs aka-ossbss > "$WORK/run/startup.log"
 	L logs cloudflared > "$WORK/run/cloudflared.log" 2>&1
 	python3 -I - "$WORK/run/startup.log" "$CUST" << 'PY' | while IFS=$'\t' read -r id ok what; do mark "$id" "$what" "$ok"; done
@@ -343,7 +361,17 @@ PY
 	done
 	echo "伏せ残し $n"
 	;;
-clean) # 検証機の compose と作業場所を消す（~/aka-work/ossbss-dev と ~/aka-work/login-lab の Tunnel のトークンは残す）。playwright-cli のセッションを閉じる
+clean) # 検証機の compose と作業場所を消す（VPS では、試験の利用者を画面から削除し、補助を消すだけ）
+	if [ -n "$VPS" ]; then
+		UI ops delete-users "$(printf '[{"key":"a","id":"%s"},{"key":"b","id":"%s"},{"key":"r","id":"%s"}]' "$(aid $EA)" "$(aid $EB)" "$(aid $ER)")"
+		sql "SELECT 'accounts ' || count(*) FROM accounts WHERE email IN ('$EA','$EB','$ER'); SELECT 'locks ' || count(*) FROM login_locks; SELECT 'sessions ' || count(*) FROM login_sessions"
+		VPS_SSH 'rm -rf ~/aka-login' < /dev/null
+		# KEEP_OPS=1 なら、運用の入口のセッション（Access のログイン）は開いたままにする
+		for s in ${KEEP_OPS:+} a a2 b; do PW "$s" close > /dev/null 2>&1; done
+		[ -n "${KEEP_OPS:-}" ] || PW ops close > /dev/null 2>&1
+		exit 0
+	fi
+	# 以下は検証機:（~/aka-work/ossbss-dev と ~/aka-work/login-lab の Tunnel のトークンは残す）。playwright-cli のセッションを閉じる
 	L down || true
 	ssh simwifi "sudo rm -rf ~/aka-work/login && docker image rm -f lgossbss-aka-ossbss:latest curlimages/curl:8.11.1 postgres:18.6 cloudflare/cloudflared:2026.10.3 > /dev/null; docker image prune -f > /dev/null; docker ps -aq | wc -l; docker images -q | wc -l; docker volume ls -q | wc -l; ls ~/aka-work" < /dev/null
 	for s in ops a a2 b; do PW "$s" close > /dev/null 2>&1; done
