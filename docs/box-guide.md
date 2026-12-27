@@ -5,7 +5,7 @@
 - Box の画面（luci-app-radsecproxy）の操作そのものは書かない。[luci-app-radsecproxy の文書](https://github.com/oyaguma3/luci-app-radsecproxy/tree/main/docs/ja)（以下「Box の画面の文書」）の[クイック設定ガイド](https://github.com/oyaguma3/luci-app-radsecproxy/blob/main/docs/ja/quick-setup-guide.md)を見る。この手順書は、その「上流の管理者に確認すること」に当たる値と、aka-ossbss の側の操作を書く。
 - aka-ossbss の画面の操作は、aka-ossbss の運用ガイド 14 章（RadSec の受け口）。受入試験は[受入試験の手順書](acceptance-test.md)（この形で確かめることは 11.3）。
 - 要件: [要件と構成の概要](requirements-overview.md) §9.7（RadSec に対応しない AP）、§9.3（グループの証明書）。
-- 状態: v1.5.0 に向けた下書き（2026-12）。11 章に、確かめたことと、まだ確かめていないことを分けて書いてある。
+- 状態: MVP セットの v1.5.0（タグ `mvpset-v1.5.0`。2027-01）の版。貸し出す Box 2 台で最初から通した結果で直した（2026-12-27）。11 章に、確かめたことと、まだ確かめていないことを分けて書いてある。
 
 ## 1. 構成と前提
 
