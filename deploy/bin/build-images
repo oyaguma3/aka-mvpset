@@ -16,9 +16,14 @@ mkdir -p "$WORK/build" "$WORK/images" "$WORK/src" "$WORK/bin"
 . "$ROOT/versions.env"
 s() { echo "${1:0:7}"; }
 
+# リポジトリの一番上のディレクトリ。git archive は、動かした場所がリポジトリの中のサブディレクトリだと、その道筋の下だけを取り出す。
+# 7 つを 1 つのリポジトリに取り込んだ形（tools/monorepo）では $SRC/<リポジトリ> がサブディレクトリになるので、一番上から動かす
+top() { git -C "$SRC/$1" rev-parse --show-toplevel; }
 archive() { # <リポジトリ> <コミット>
-	git -C "$SRC/$1" cat-file -e "$2^{commit}" 2> /dev/null || { echo "$1 に $2 がない（git fetch する）" >&2; exit 1; }
-	git -C "$SRC/$1" archive --format=tar "$2" > "$WORK/src/$1.tar"
+	local t
+	t=$(top "$1")
+	git -C "$t" cat-file -e "$2^{commit}" 2> /dev/null || { echo "$1 に $2 がない（git fetch する）" >&2; exit 1; }
+	git -C "$t" archive --format=tar "$2" > "$WORK/src/$1.tar"
 	rm -rf "${WORK:?}/build/$1"
 	mkdir -p "$WORK/build/$1"
 	tar -xf "$WORK/src/$1.tar" -C "$WORK/build/$1"
@@ -50,10 +55,11 @@ echo "== aka-probe（aka-mvpset $MV）"
 docker build -q -t "aka-probe:$MV" "$ROOT/deploy/probe" > /dev/null
 # eapaka_test は /opt に置かないので、src/ には写さずに build/ でビルドする
 echo "== eapaka_test $(s "$EAPAKA_TEST_REF")"
-git -C "$SRC/eapaka_test" cat-file -e "$EAPAKA_TEST_REF^{commit}" 2> /dev/null || { echo "eapaka_test に $EAPAKA_TEST_REF がない（git fetch する）" >&2; exit 1; }
+ET=$(top eapaka_test)
+git -C "$ET" cat-file -e "$EAPAKA_TEST_REF^{commit}" 2> /dev/null || { echo "eapaka_test に $EAPAKA_TEST_REF がない（git fetch する）" >&2; exit 1; }
 rm -rf "${WORK:?}/build/eapaka_test"
 mkdir -p "$WORK/build/eapaka_test"
-git -C "$SRC/eapaka_test" archive --format=tar "$EAPAKA_TEST_REF" | tar -xf - -C "$WORK/build/eapaka_test"
+git -C "$ET" archive --format=tar "$EAPAKA_TEST_REF" | tar -xf - -C "$WORK/build/eapaka_test"
 (cd "$WORK/build/eapaka_test" && CGO_ENABLED=0 go build -trimpath -o "$WORK/bin/eapaka_test" ./cmd/eapaka_test)
 
 # 公開のイメージは VPS で取り込む（docs/deployment.md §7）。ここではビルドしたものだけを束ねる

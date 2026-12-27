@@ -90,11 +90,12 @@ up)
 	step "リポジトリの中身"
 	rm -rf "${WORK:?}/vecgen" "${WORK:?}/radius"
 	mkdir -p "$V" "$WORK/radius"
-	git -C "$AKA_SRC/aka-vecgen" archive "$VECGEN_REF" | tar -x -C "$V"
+	# リポジトリの一番上から取り出す（7 つを 1 つのリポジトリに取り込んだ形では、$AKA_SRC/<リポジトリ> がサブディレクトリになる。deploy/bin/build-images と同じ）
+	git -C "$(git -C "$AKA_SRC/aka-vecgen" rev-parse --show-toplevel)" archive "$VECGEN_REF" | tar -x -C "$V"
 	if [ -n "${RADIUS_SRC:-}" ]; then
 		git -C "$RADIUS_SRC" ls-files -co --exclude-standard -z | (cd "$RADIUS_SRC" && tar --null -T - -c) | tar -x -C "$WORK/radius"
 	else
-		git -C "$AKA_SRC/aka-radius" archive "$RADIUS_REF" | tar -x -C "$WORK/radius"
+		git -C "$(git -C "$AKA_SRC/aka-radius" rev-parse --show-toplevel)" archive "$RADIUS_REF" | tar -x -C "$WORK/radius"
 	fi
 	edgeconf a 42 reauth-edge-a-secret-0123456789
 	edgeconf b 42 reauth-edge-b-secret-0123456789
