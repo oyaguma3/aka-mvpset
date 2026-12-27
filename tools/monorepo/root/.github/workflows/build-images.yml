@@ -1,0 +1,111 @@
+# aka-mvpset/versions.env のコミットからイメージを作り、役ごとの束を artifact に置く（aka-mvpset/docs/deployment.md §7）。
+# mvpset-v* のタグを push したときと、手で動かしたときに動く。
+# 6 つのノードは、履歴つきで取り込んであるもとのコミット（versions.env）から作る。最初に、ディレクトリの中身が
+# そのコミットと同じであることを確かめるので、ディレクトリを直接直したまま束を作ることはできない
+# （aka-mvpset/tools/monorepo/README.md。開発をこのリポジトリに切り替えるときに、この確かめと作り方を改める）。
+# 運用者は gh run download で取り、sha256sum -c SHA256SUMS で確かめてから、各ノードへ送る。
+name: build-images
+
+on:
+  push:
+    tags: ["mvpset-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: イメージの束
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # もとのコミットから作るので、履歴を全部取る
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 取り込んだ中身が、もとのコミットと同じであることを確かめる
+        run: aka-mvpset/tools/monorepo/verify.sh .
+
+      - name: versions.env を読む
+        id: v
+        run: |
+          grep -E '^[A-Z_]+_REF=[0-9a-f]{40}$' aka-mvpset/versions.env | tee -a "$GITHUB_OUTPUT"
+          # artifact の名前に使えない「/」を置き換える
+          echo "name=mvpset-images-${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # 試験の道具（外形監視に使う）は、公開のリポジトリから固定のコミットで取り出す
+      - uses: actions/checkout@v7
+        with: {repository: oyaguma3/eapaka_test, ref: "${{ steps.v.outputs.EAPAKA_TEST_REF }}", path: eapaka_test, persist-credentials: false}
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: eapaka_test/go.mod
+          cache: false
+
+      - name: ビルドして束ねる
+        env:
+          AKA_SRC: ${{ github.workspace }}
+        run: aka-mvpset/deploy/bin/build-images "$RUNNER_TEMP/out"
+
+      - name: 束を読み込み直して、イメージの ID が images.txt と一致することを確かめる
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          sha256sum -c SHA256SUMS
+          names=$(grep -v '^#' images/images.txt | cut -d' ' -f1)
+          # shellcheck disable=SC2086
+          docker image rm $names > /dev/null
+          for r in data mgmt edge mon; do gunzip -c "images/$r.tar.gz" | docker load; done
+          grep -v '^#' images/images.txt | while read -r name id; do
+            got=$(docker image inspect -f '{{.Id}}' "$name")
+            [ "$got" = "$id" ] || { echo "::error::$name の ID が違う: $got（images.txt は $id）"; exit 1; }
+            echo "$name $id 一致"
+          done
+          file bin/eapaka_test
+
+      # 束の中の組み合わせのずれを見つける（同じ束の aka-radius と eapaka_test で、外形監視と同じ認証を流す）
+      - name: 束の aka-vecgen・aka-radius・eapaka_test で、外形監視と同じ認証が通ることを確かめる
+        env:
+          AKA_SRC: ${{ github.workspace }}
+          WORK: ${{ runner.temp }}/probe-check
+        run: |
+          mkdir -p "$WORK/bin"
+          cp "$RUNNER_TEMP/out/bin/eapaka_test" "$WORK/bin/eapaka_test"
+          aka-mvpset/verify/reauth/lab.sh probe-check
+          aka-mvpset/verify/reauth/lab.sh down
+
+      - name: 一覧を記録に出す
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          {
+            echo "### イメージの束（${{ steps.v.outputs.name }}）"
+            echo '```'
+            cat images/images.txt
+            echo '```'
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.v.outputs.name }}
+          path: |
+            ${{ runner.temp }}/out/images/data.tar.gz
+            ${{ runner.temp }}/out/images/mgmt.tar.gz
+            ${{ runner.temp }}/out/images/edge.tar.gz
+            ${{ runner.temp }}/out/images/mon.tar.gz
+            ${{ runner.temp }}/out/images/images.txt
+            ${{ runner.temp }}/out/src/*.tar
+            ${{ runner.temp }}/out/bin/eapaka_test
+            ${{ runner.temp }}/out/SHA256SUMS
+          retention-days: 90
+          if-no-files-found: error
+          # 束は gzip 済みなので、zip の圧縮を重ねない
+          compression-level: 0
