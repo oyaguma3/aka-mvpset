@@ -2,6 +2,7 @@
 # 仮名認証と高速再認証の手元の通し。手元の Docker に aka-vecgen・aka-radius と、エッジの代わりの radsecproxy を 3 つ立てる
 # （本物のエッジと同じイメージ。UDP で受けて刻印を付け、UDP で auth・acct へ）。エッジ a・b は同じテナント 42 の別のエッジ
 # （フル認証と再認証が別のエッジを通る場面に使う）、エッジ t7 はテナント 7（刻印のテナントが変わる場面に使う）。
+# エッジ c・d はテナント 42 で、AP が Chargeable-User-Identity（CUI）を求める形（c は CUI だけ、d は Operator-Name も付ける。cui.sh が使う）。
 # 手元には sudo がないので、コンテナ（UID 65532）が読み書きするファイルは試しの間だけ 644・777 にする。
 #
 #   export WORK=<作業場所>（消してよい新しいディレクトリ）
@@ -11,6 +12,7 @@
 #     CONFORMANCE_RULES='{ R-04: warn }' のように渡すと、eapaka_test の規則の扱いを上書きする（既知の違反を分けて見るとき）
 #   verify/reauth/lab.sh recreate  # auth・acct・admin を今のイメージで作り直す
 #   verify/reauth/lab.sh issue <none|pseudonym|reauth|both>  # 端末に渡す次の ID の設定を変えて、auth を作り直す
+#   verify/reauth/lab.sh setenv <名前> [値]  # aka-radius の .env の値を変えて、auth・acct・admin を作り直す
 #   verify/reauth/lab.sh rapi <メソッド> <パス> [本文]  # aka-radius の管理API を呼ぶ
 #   verify/reauth/lab.sh valkey <コマンド...>  # aka-radius の Valkey にコマンドを送る
 #   verify/reauth/lab.sh key <印>  # 仮名の鍵のファイルに新しい鍵を足す
@@ -48,7 +50,7 @@ rc() { (cd "$R" && docker compose -p reauthradius -f docker-compose.yml -f docke
 vapi() { curl -sS --cacert "$P/vecgen-admin.pem" --cert "$P/prov.pem" --key "$P/prov.key" -H X-Operator-Id:reauth -H Content-Type:application/json -X "$1" "https://localhost:9443/admin/v2$2" ${3:+-d "$3"} "${@:4}"; }
 rapi() { curl -sS --cacert "$R/certs/admin/server.pem" --cert "$P/prov.pem" --key "$P/prov.key" -H X-Operator-Id:reauth -H Content-Type:application/json -X "$1" "https://localhost:9444/admin/v2$2" ${3:+-d "$3"} "${@:4}"; }
 step() { echo "== $*"; }
-edgeconf() { # <名前> <テナント> <共有シークレット>
+edgeconf() { # <名前> <テナント> <共有シークレット> [書き換えに足す行]
 	cat > "$WORK/edge-$1.conf" << EOF
 # エッジの代わり（$1。テナント $2）。AP の役（eapaka_test）から UDP で受け、刻印（Vendor-Specific 32473/1）を付けて auth・acct へ UDP で送る
 ListenUDP *:1812
@@ -57,6 +59,7 @@ LogLevel 3
 rewrite stamp {
     removeVendorAttribute 32473:1
     addVendorAttribute 32473:1:'$2
+${4:+    $4}
 }
 client ap {
     type udp
@@ -100,6 +103,12 @@ up)
 	edgeconf a 42 reauth-edge-a-secret-0123456789
 	edgeconf b 42 reauth-edge-b-secret-0123456789
 	edgeconf t7 7 reauth-edge-t7-secret-0123456789
+	# AP が CUI を求める形（RFC 4372: 値が NUL 1 オクテットの CUI を Access-Request に付ける）と、Operator-Name（RFC 5580）も付ける形。
+	# eapaka_test は任意の属性を送れないので、エッジの代わりの書き換えで足す（Accounting は acct.py が自分で付ける）
+	edgeconf c 42 reauth-edge-c-secret-0123456789 'addAttribute 89:%00'
+	# radsecproxy は、数字で始まる値を数として扱う。文字列にするには先頭に ' を付ける（刻印の '42 と同じ）
+	edgeconf d 42 reauth-edge-d-secret-0123456789 "addAttribute 89:%00
+    addAttribute 126:'1example.net"
 
 	step "管理のクライアントの証明書"
 	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 7 -subj /CN=provisioner -addext extendedKeyUsage=clientAuth -keyout "$P/prov.key" -out "$P/prov.pem" 2> /dev/null
@@ -147,11 +156,20 @@ up)
 	else
 		rm -f pseudonym/keys
 	fi
+	# CUI の鍵（CUI に対応した版だけ。コマンドがなければ鍵なしで動かす）
+	mkdir -p cui
+	if rc run --rm --no-deps -T auth cui-key gen -indicator 1 > cui/keys 2> /dev/null; then
+		chmod 644 cui/keys
+	else
+		rm -f cui/keys
+	fi
 	rc run --rm --no-deps -v ./certs/admin:/out admin admin-cert create -hosts aka-radius-admin,localhost,127.0.0.1 -out /out -operator reauth > /dev/null
 	rc up -d --no-build --wait --wait-timeout 180 || exit 1
 	echo "reauth-edge-a-secret-0123456789" | rc exec -T admin aka-radius client add -ip 172.30.252.41 -name edge-a -trust-stamp true -operator reauth
 	echo "reauth-edge-b-secret-0123456789" | rc exec -T admin aka-radius client add -ip 172.30.252.42 -name edge-b -trust-stamp true -operator reauth
 	echo "reauth-edge-t7-secret-0123456789" | rc exec -T admin aka-radius client add -ip 172.30.252.7 -name edge-t7 -trust-stamp true -operator reauth
+	echo "reauth-edge-c-secret-0123456789" | rc exec -T admin aka-radius client add -ip 172.30.252.43 -name edge-c -trust-stamp true -operator reauth
+	echo "reauth-edge-d-secret-0123456789" | rc exec -T admin aka-radius client add -ip 172.30.252.44 -name edge-d -trust-stamp true -operator reauth
 	rc ps --format '{{.Service}} {{.Status}}'
 	vc ps --format '{{.Service}} {{.Status}}'
 	;;
@@ -159,7 +177,10 @@ sub)
 	id=$(cat "$WORK/vecgen-client-id")
 	step "加入者 $IMSI を aka-vecgen と aka-radius に登録する（テナント 42 と 7 のルール）"
 	vapi POST /subscribers "{\"imsi\":\"$IMSI\",\"ki\":\"$KI\",\"opc\":\"$OPC\",\"sqnType\":\"inc32\",\"state\":\"active\",\"allowedClientIds\":[$id]}" -o /dev/null -w 'aka-vecgen %{http_code}\n'
-	rapi POST /subscribers "{\"imsi\":\"$IMSI\",\"state\":\"active\",\"sourceId\":\"vecgen\",\"rules\":[{\"tenantId\":42,\"nasId\":\"*\",\"ssids\":[\"*\"]},{\"tenantId\":7,\"nasId\":\"*\",\"ssids\":[\"*\"]}]}" -o /dev/null -w 'aka-radius %{http_code}\n'
+	rules='{"tenantId":42,"nasId":"*","ssids":["*"]},{"tenantId":7,"nasId":"*","ssids":["*"]}'
+	# ONE_TENANT=1 なら、テナント 42 のルールだけにする（加入者の今の回転の CUI は、ルールのテナントが 1 つのときだけ出る）
+	[ -n "${ONE_TENANT:-}" ] && rules='{"tenantId":42,"nasId":"*","ssids":["*"]}'
+	rapi POST /subscribers "{\"imsi\":\"$IMSI\",\"state\":\"active\",\"sourceId\":\"vecgen\",\"rules\":[$rules]}" -o /dev/null -w 'aka-radius %{http_code}\n'
 	;;
 run) # <名前> [ポート] [ケース...]
 	name=${2:?名前}
@@ -240,6 +261,11 @@ issue) # <none|pseudonym|reauth|both>: 端末に渡す次の ID の設定を変�
 	rc up -d --no-build --force-recreate --wait --wait-timeout 120 auth || exit 1
 	rc logs --no-color auth 2> /dev/null | grep -o '"identity_issue":"[a-z]*"' | tail -1
 	;;
+setenv) # <名前> <値>: aka-radius の .env の値を変えて、auth・acct・admin を作り直す（値が空なら行を消す）
+	sed -i "/^${2:?名前}=/d" "$R/.env"
+	[ -n "${3:-}" ] && echo "$2=$3" >> "$R/.env"
+	rc up -d --no-build --force-recreate --wait --wait-timeout 120 auth acct admin > /dev/null 2>&1 || exit 1
+	;;
 rapi) # <メソッド> <パス> [本文]: aka-radius の管理API を呼ぶ
 	rapi "${2:?メソッド}" "${3:?パス}" "${4:-}"
 	echo
@@ -294,7 +320,7 @@ down)
 	docker run --rm -v "$WORK:/w" busybox:1.37.0 sh -c 'rm -rf /w/vecgen /w/radius /w/pki' 2> /dev/null
 	;;
 *)
-	echo "段は up・sub・run・probe-check・recreate・issue・rapi・valkey・key・hup・authlog・logs・backup・restore・rc・vc・down" >&2
+	echo "段は up・sub・run・probe-check・recreate・issue・setenv・rapi・valkey・key・hup・authlog・logs・backup・restore・rc・vc・down" >&2
 	exit 2
 	;;
 esac

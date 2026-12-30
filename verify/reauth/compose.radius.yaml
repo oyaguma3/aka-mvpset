@@ -52,6 +52,27 @@ services:
     networks:
       default:
         ipv4_address: 172.30.252.7
+  # テナント 42 で、AP が CUI を求める形（c は CUI だけ、d は Operator-Name も付ける）
+  edge-c:
+    <<: *edge
+    volumes:
+      - ${REAUTH_WORK:?}/edge-c.conf:/etc/reauth/edge.conf:ro
+    ports:
+      - "127.0.0.1:16812:1812/udp"
+      - "127.0.0.1:16813:1813/udp"
+    networks:
+      default:
+        ipv4_address: 172.30.252.43
+  edge-d:
+    <<: *edge
+    volumes:
+      - ${REAUTH_WORK:?}/edge-d.conf:/etc/reauth/edge.conf:ro
+    ports:
+      - "127.0.0.1:17812:1812/udp"
+      - "127.0.0.1:17813:1813/udp"
+    networks:
+      default:
+        ipv4_address: 172.30.252.44
 
 networks:
   default:

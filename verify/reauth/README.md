@@ -8,7 +8,7 @@ aka-radius の仮名認証と高速再認証（aka-radius の設計概要 §8.5�
 ## 作り
 
 ```
-eapaka_test ──UDP──▶ エッジの代わり a（テナント 42）─┐
+eapaka_test ──UDP──▶ エッジの代わり a（テナント 42）─┐   （CUI の確かめでは c・d も。下の「Chargeable-User-Identity」）
 （AP と端末の役）      エッジの代わり b（テナント 42）─┼─UDP─▶ aka-radius（auth・acct）──mTLS──▶ aka-vecgen
 acct.py ────UDP──▶ エッジの代わり t7（テナント 7） ─┘
 ```
@@ -27,10 +27,11 @@ acct.py ────UDP──▶ エッジの代わり t7（テナント 7） �
 | `lab.sh` | 検証環境を立てる・動かす・片付ける（下の「段」） |
 | `scale.sh` | 規模: 高速再認証の文脈 1 件の大きさと、20 万件あるときのメモリー・ファイル・時間を測る（下の「規模と復旧」） |
 | `recover.sh` | 復旧: Valkey を戻す・データ面を作り直す・鍵を失う場面を、端末の役で確かめる（下の「規模と復旧」） |
-| `compose.radius.yaml`、`compose.vecgen.yaml` | aka-radius・aka-vecgen の compose に重ねる設定（エッジの代わり 3 つ、アドレス） |
-| `acct.py` | AP の役として Accounting-Request を 1 つ送る（User-Name に仮名や再認証 ID を入れる。標準ライブラリだけ） |
+| `cui.sh` | Chargeable-User-Identity（CUI）: 返す条件、回転の値と範囲、固定の値、Accounting、逆引き、高速再認証、鍵がないときの動きを通す（下の「Chargeable-User-Identity」） |
+| `compose.radius.yaml`、`compose.vecgen.yaml` | aka-radius・aka-vecgen の compose に重ねる設定（エッジの代わり 5 つ、アドレス） |
+| `acct.py` | AP の役として Accounting-Request を 1 つ送る（User-Name に仮名や再認証 ID を入れる。環境変数で CUI と Operator-Name も付けられる。標準ライブラリだけ） |
 | `cases/` | eapaka_test のケース（この検証環境の加入者で動く形。期待は aka-radius の動き） |
-| `results/` | 結果（`baseline.txt` 実装の前、`pseudonym.txt` 仮名、`reauth.txt` 高速再認証、`accounting.txt` Accounting と管理API、`scale.txt` 規模、`recovery.txt` 復旧） |
+| `results/` | 結果（`baseline.txt` 実装の前、`pseudonym.txt` 仮名、`reauth.txt` 高速再認証、`accounting.txt` Accounting と管理API、`scale.txt` 規模、`recovery.txt` 復旧、`cui.txt` CUI） |
 
 ## 使い方
 
@@ -192,8 +193,39 @@ aka-radius `4f08a70`（発行は `both`、ほかは既定）、aka-vecgen `42f5f
   - 参考（R2）: Valkey を戻すと、写しの後に使い終えた再認証 ID の文脈も戻るので、その ID をもう一度使うと高速再認証が通る（同じカウンターの値がもう一度使われる）。
     実物の端末は使い終えた ID を持たないので、端末の役に注入して確かめた。
 
+## Chargeable-User-Identity（cui.sh。2026-12-30）
+
+aka-radius の Chargeable-User-Identity（CUI。RFC 4372。aka-radius の設計概要 §8.7）を、同じ検証環境で通す。
+
+```bash
+export WORK=<作業場所>   # $WORK/bin/eapaka_test を置いておく
+RADIUS_SRC=<aka-radius の作業ツリー> RADIUS_IMAGE_TAG=<イメージのタグ> verify/reauth/cui.sh
+verify/reauth/lab.sh down
+```
+
+- エッジの代わりを 2 つ足した（どちらもテナント 42）。c は「CUI を求める AP」（Access-Request に、値が NUL 1 オクテットの CUI を足す）、d は Operator-Name も足す。
+  eapaka_test は任意の属性を送れないので、エッジの代わりの書き換え（`addAttribute`）で足す。ホストからは 16812・17812（認証）。
+  radsecproxy の書き換えは、数字で始まる値を数として扱う。文字列にするには先頭に `'` を付ける（刻印の `'42` と同じ）。
+- 加入者のルールはテナント 42 だけにする（`ONE_TENANT=1`。管理API の今の回転の値は、ルールのテナントが 1 つのときだけ出る）。
+- Access-Accept に CUI が付いて AP の役まで届いたかは、eapaka_test の記録（`dump_radius_attrs`。属性の番号と長さ）で見る（`cases/cui_full.yaml`）。
+- Accounting は `acct.py` が CUI（と Operator-Name）を付けて、CUI を足さないエッジの代わり a に送る（属性 89・126 が、エッジの代わりをそのまま通ることの確かめを兼ねる）。
+
+結果は 29 項目すべて合格（[results/cui.txt](results/cui.txt)）。確かめたこと:
+
+| 場面 | 確かめたこと |
+|---|---|
+| 返す条件 | 既定（`requested`）では、CUI を求めない AP には返さず、求める AP には返す。`off` は返さない、`always` は求められていなくても返す |
+| 回転の値 | `~` で始まる 23 文字。同じ期間のもう一度の認証は同じ値。Operator-Name が付くと別の値。管理API の加入者の今の値と同じ |
+| 固定の値 | 決めた値をそのまま返す（Operator-Name が付いていても同じ値）。求めない AP には返さない |
+| 逆引き | 回転の値から加入者・期間・範囲、固定の値から加入者を引ける。Operator-Name つきの値は、指定したときだけ範囲が合う。ノードの上のコマンド `cui decode` と監査ログ |
+| セッション | 返した CUI と Operator-Name が残る |
+| Accounting | User-Name が匿名で Class がなくても、CUI から IMSI を決める。Operator-Name の合わない回転の値は使わない（WARN）。ほかのテナントのエッジから届いた固定の値・回転の値も使わない |
+| 高速再認証 | 高速再認証の Access-Accept にも同じ値を返す。CUI の設定だけを変えても高速再認証は続き、次から新しい設定の値を返す |
+| 鍵がないとき | 起動し、WARN を出す。固定の値は返し、回転の値は返さない（Accept は返す）。鍵を戻して `SIGHUP` で読み直すと、前と同じ値に戻る |
+
 ## ここで確かめていないこと
 
+- CUI: 実機の AP（CUI を求める設定、Accounting に付けるか）、本物のエッジ（RadSec）を通すこと、期間の区切り（日本時間の 0 時）をまたぐ場面（単体の試験で確かめた）。
 - 実機の端末と AP（端末が仮名と再認証 ID をどう使うか、長さと文字をそのまま返すか、AP が Accounting に付ける User-Name と Class）。
 - RadSec（TLS）で受ける本物のエッジ、VPS。
 - 規模: 認証を流しながらの計測（文脈は Lua で作った。実物の認証は 200 人分と、20 万件あるままの 1 回）、VPS での時間（バックアップ・読み込み・戻しは、手元の PC での値）。

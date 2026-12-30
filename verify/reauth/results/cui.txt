@@ -1,0 +1,40 @@
+# verify/reauth/cui.sh の結果（2026-12-30。aka-radius の作業ツリー feature/cui、イメージ aka-radius:cui）
+== 立てる
+== 返す条件（既定は requested）と回転の値
+PASS C01 CUI を求めない AP には返さない（Accept は返す）
+PASS C02 CUI を求める AP に回転の値（~ で始まる 23 文字）を返す
+PASS C03 Access-Accept の CUI がエッジの代わりを通って AP の役に届く（属性 89、長さ 23）
+PASS C04 管理API の加入者の今の回転の値が、返した値と同じ
+PASS C05 同じ期間のもう一度の認証は同じ値
+PASS C06 Operator-Name の付いた要求には別の値（ログに operator_name）
+== 逆引きとセッション
+PASS C07 回転の値から加入者・期間・範囲（テナント 42）を引ける
+PASS C08 Operator-Name つきの値は、Operator-Name を指定したときだけ範囲が合う
+PASS C09 セッションに返した CUI と Operator-Name が残る
+PASS C10 ノードのコマンド cui decode で戻せて、監査ログに残る
+== Accounting（User-Name は匿名、Class なし。CUI はエッジの代わりをそのまま通る）
+PASS C11 回転の CUI から IMSI を決める
+PASS C12 Operator-Name の合わない CUI は使わない（WARN。IMSI は決まらない）
+PASS C13 Operator-Name の合う CUI から IMSI を決める
+== 固定の値
+PASS C14 固定にした加入者には決めた値を返す（Operator-Name が付いていても同じ値）
+PASS C15 固定の値から加入者を引ける
+PASS C16 固定の CUI から Accounting の IMSI を決める
+PASS C16b ほかのテナントのエッジから届いた固定の CUI は使わない（IMSI は決まらない）
+PASS C16c ほかのテナントのエッジから届いた回転の CUI も使わない（WARN）
+PASS C17 固定でも、求めない AP には返さない
+== 高速再認証
+PASS C18 高速再認証の Access-Accept にも同じ回転の値を返す
+PASS C19 CUI の設定だけを変えても高速再認証は続き、次の高速再認証から新しい設定の値を返す
+== 鍵がないとき
+PASS C20 鍵がなくても起動し、WARN（CUI_KEYS_NONE）を出す
+PASS C21 鍵がなくても固定の値は返す
+PASS C22 鍵がなければ回転の値は返さない（Accept は返す）
+PASS C23 鍵がなければ管理API は今の値を出さず、逆引きは keysLoaded が false
+PASS C24 鍵を戻して SIGHUP で読み直すと、前と同じ回転の値に戻る
+== 返す条件の切り替え
+PASS C25 RADIUS_CUI=off では、求められても返さない
+PASS C26 RADIUS_CUI=always では、求められていなくても返す
+== ログ
+PASS C27 見込みのもの以外の WARN・ERROR がない（0 行）
+== 結果: PASS 29、FAIL 0

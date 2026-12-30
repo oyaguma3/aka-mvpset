@@ -1,0 +1,14 @@
+version: 1
+name: cui_full
+description: 永続 ID のフル認証。受け取った RADIUS の属性を出す（Access-Accept の Chargeable-User-Identity（89）を確かめる）
+identity_source: permanent
+method: aka
+identity_store: { reset: true }
+expect:
+  result: accept
+  mppe:
+    require_present: true
+    verify_msk: true
+trace:
+  level: verbose
+  dump_radius_attrs: true

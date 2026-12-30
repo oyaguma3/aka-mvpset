@@ -4,6 +4,8 @@
   python3 -I acct.py <宛先 host:port> <共有シークレット> <start|interim|stop> <User-Name> <Acct-Session-Id> [Class] [秒] [受信オクテット] [送信オクテット]
 
 AP の役として、エッジの代わりの radsecproxy（UDP）に送る。User-Name に仮名や再認証 ID を入れて、aka-radius が IMSI を決められるかを確かめる。
+環境変数 ACCT_CUI・ACCT_OPERATOR_NAME を渡すと、Chargeable-User-Identity（89）と Operator-Name（126）を付ける
+（AP は Access-Accept で受け取った CUI を Accounting に付ける）。
 応答が来れば 0、来なければ 1 で終わる。
 """
 import hashlib
@@ -40,6 +42,10 @@ def main() -> int:
     attrs += attr(44, sid.encode())  # Acct-Session-Id
     if cls:
         attrs += attr(25, cls.encode())  # Class
+    if os.environ.get("ACCT_CUI"):
+        attrs += attr(89, os.environ["ACCT_CUI"].encode())  # Chargeable-User-Identity
+    if os.environ.get("ACCT_OPERATOR_NAME"):
+        attrs += attr(126, os.environ["ACCT_OPERATOR_NAME"].encode())  # Operator-Name
     if kind != "start":
         attrs += attr(46, struct.pack(">I", seconds))  # Acct-Session-Time
         attrs += attr(42, struct.pack(">I", octets_in))  # Acct-Input-Octets
