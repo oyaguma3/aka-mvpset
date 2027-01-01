@@ -97,7 +97,12 @@ def step(m):
     if e == "EAP_IDENTITY_ENCRYPTED":
         return "暗号化された Identity（拒否）"
     if e in END:
-        return "＝" + END[e]
+        # v1.6.0 から: Access-Accept で返した Chargeable-User-Identity（none は、AP が求めていないか、返す設定でない）
+        cui = ""
+        if m.get("cui_kind"):
+            cui = " [CUI %s%s%s]" % (m["cui_kind"], " " + m["cui"] if m.get("cui") else "",
+                                    " operator=" + m["operator_name"] if m.get("operator_name") else "")
+        return "＝" + END[e] + cui
     if e.startswith(("AUTH_", "VECTOR_", "EAP_")):  # 拒否と誤り（上で扱わなかったもの）
         return "＝%s%s" % (e, "(%s)" % r if r else "")
     return None

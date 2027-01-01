@@ -225,7 +225,7 @@ verify/reauth/lab.sh down
 
 ## ここで確かめていないこと
 
-- CUI: 実機の AP（CUI を求める設定、Accounting に付けるか）、本物のエッジ（RadSec）を通すこと、期間の区切り（日本時間の 0 時）をまたぐ場面（単体の試験で確かめた）。
+- CUI: 実機の AP（CUI を求める設定、Accounting に付けるか）、本物のエッジ（RadSec）を通すこと、期間の区切り（日本時間の 0 時）をまたぐ場面は、ここでは確かめていない。VPS の aka-radius と実機の AP で確かめた（[vps/README.md](vps/README.md) の「Chargeable-User-Identity を実機の AP で確かめる」）。
 - 実機の端末と AP（端末が仮名と再認証 ID をどう使うか、長さと文字をそのまま返すか、AP が Accounting に付ける User-Name と Class）。
 - RadSec（TLS）で受ける本物のエッジ、VPS。
 - 規模: 認証を流しながらの計測（文脈は Lua で作った。実物の認証は 200 人分と、20 万件あるままの 1 回）、VPS での時間（バックアップ・読み込み・戻しは、手元の PC での値）。

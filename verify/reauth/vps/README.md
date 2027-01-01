@@ -2,6 +2,8 @@
 
 状態: 台本と結果（2026-12-07〜09）。枠 A（データ面の aka-radius の入れ替え。`docs/deployment.md` §8.7）は 2026-12-07、枠 B（使い始めと実機の確かめ。同 §8.8、概要 §18.17 の PR19・VP6〜VP10）は 2026-12-07〜09 に行った。結果は終わりの「結果」。
 
+Chargeable-User-Identity（CUI。v1.6.0 に向けた版）を実機の AP で確かめた分は、終わりの「Chargeable-User-Identity を実機の AP で確かめる」（2026-12-30〜2027-01-01）。
+
 - 端末は 2 種類（Android の端末、通信モデムつきの Windows 11 の PC）。素の動きは別の EAP サーバーを相手に取ってある（[../hostapd/README.md](../hostapd/README.md)）。
 - 機種名・SSID・IMSI・アドレス・ドメインは本書と結果に書かない（手元の作業場所にだけ置く）。
 
@@ -10,7 +12,8 @@
 | もの | 使い方 |
 |---|---|
 | `../../acceptance/drive.sh` | 受入試験の予行の台本を、テナントの名前を変えて使う。`WORK=<作業場所> TEN=v13 TEN2=v13 STO=120 ../../acceptance/drive.sh <段>`（`TEN2` を同じ名前にすると、付け替え先のテナントを作らない）。使う段: `csr`・`login-start`・`login-pin`・`setup`・`pem`・`tls`・`radius`・`status`・`apply`・`clean` |
-| `ids.py` | aka-radius の auth のログから、認証 1 回ごとの ID の流れを 1 行ずつ出す（`trace_id` でまとめる。IMSI は伏せる。外形監視は除く）。`--since` は時刻（`HH:MM`）か日時（`YYYY-MM-DDTHH:MM`。日付をまたぐとき） |
+| `ids.py` | aka-radius の auth のログから、認証 1 回ごとの ID の流れを 1 行ずつ出す（`trace_id` でまとめる。IMSI は伏せる。外形監視は除く）。`--since` は時刻（`HH:MM`）か日時（`YYYY-MM-DDTHH:MM`。日付をまたぐとき）。成功の行の終わりに、返した CUI の種類と値（`[CUI rotate ~…]`。`none` は返していない）を出す |
+| `radius-attrs.py` | データ面で、エッジから aka-radius へ流れる RADIUS（平文の UDP）を読み、CUI（属性 89）と Operator-Name（126）が要求と応答に付いているかを 1 行ずつ出す。読むだけで、共有シークレットは要らない。User-Name は出さない |
 | `scenes.sh` | 場面の補助。手元から動かす（`WORK=<作業場所> TEN=<テナント> ./scenes.sh <段>`）。`ids`・`wait`（ID の流れ。ログの切り替えをまたいで読む）、`clear`（文脈を消す。場面 d）、`state`・`timeout`（画面で状態とルールの Session-Timeout を変える）、`api`（管理API を読む）、`acct`・`via`（Accounting と、通ったエッジ）、`vecgen`（aka-vecgen の払い出しの時刻）、`block`・`unblock`・`blocklog`（エッジのテナントのポートを止める・戻す・届いたパケット。場面 h）、`conns`・`tcp`（エッジから見た AP の接続） |
 | `ui-session-timeout.js` | `scenes.sh timeout` が使う画面の台本（認可ポリシーの最初のルールの Session-Timeout を書き換える） |
 
@@ -134,3 +137,80 @@ AP の認証の接続のあるエッジのテナントのポートを止めて�
 - 鍵のファイルを失う場面と、永続 ID を返さない設定の端末（手元の検証環境と、別の EAP サーバーを相手にした基準取りで確かめた）。
 - エッジのホストごと止めたときの切り替え、ほかの AP の製品。
 - 前の版へ戻す流れ（戻す基準に当たらなかった）。
+
+## Chargeable-User-Identity を実機の AP で確かめる（2026-12-30〜2027-01-01）
+
+aka-radius の Chargeable-User-Identity（CUI。RFC 4372。aka-radius の設計概要 §8.7、運用ガイド 14 章）を、CUI を求める設定のできる実機の AP で確かめた。手元の検証環境の通し（[../README.md](../README.md) の「Chargeable-User-Identity」。29 項目）で確かめられなかった、実機の AP の動き・本物のエッジ（RadSec）を通すこと・期間の区切りをまたぐ場面が対象。
+
+- 版: aka-radius `ab4e3f2`、aka-provisioner `3979689`（CUI から加入者を引く口の中継）。aka-ossbss の画面はまだないので、加入者ごとの設定と逆引きは、管理面から aka-provisioner を通して管理API を直接呼んだ。
+- 経路: 端末 → AP（平文の RADIUS）→ 拠点の RadSec のプロキシ（OpenWrt の radsecproxy 1.11.2。[Box の手順書](../../../docs/box-guide.md) の形）→ エッジ 2 台 → aka-radius。テナントと SIM は、前から置いてある確かめ用のもの。
+- AP: hostapd を使う 1 台（OpenWrt 21.02 がもとのファームウェア。hostapd 2.10 の開発版で、WPA-Enterprise と Accounting の入った full 版の `wpad`。小さい版の `wpad` には RADIUS が入っていない）。端末は Android のスマートフォン 1 台（EAP-AKA）。
+- 機種名・SSID・IMSI・アドレス・ドメイン・CUI の実際の値は書かない。
+
+### AP の設定
+
+OpenWrt の無線の設定（`/etc/config/wireless` の wifi-iface）。ほかは、ふつうの WPA2-Enterprise の設定（認証と Accounting のサーバー、`nasid`、`acct_interval`）。
+
+| 設定 | 意味 |
+|---|---|
+| `option request_cui '1'` | Access-Request に CUI を付けて求める（hostapd の `radius_request_cui=1`）。`0` なら付けない |
+| `list radius_auth_req_attr '126:s:1example.net'` | 認証の要求に Operator-Name を付ける（先頭の `1` は名前の種類で、realm）。`operator_name` という設定はない |
+| `list radius_acct_req_attr '126:s:1example.net'` | Accounting の要求に Operator-Name を付ける（認証とは別に書く） |
+| `option auth_cache '1'` | PMKSA のキャッシュを使う（WPA-Enterprise の既定は使わない） |
+| `option eap_reauth_period '60'` | 接続を切らずに、この秒数ごとに EAP をやり直す（場面 c の確かめに使った） |
+
+設定を変えずに `wifi reload` しても無線は起動し直されない（端末はつなぎ直さない）。つなぎ直しを起こすときは、設定を変えるか、無線を落として上げる。
+
+### 使い始め
+
+| 日時 | したこと | 結果 |
+|---|---|---|
+| 12-30 23:58 | データ面の aka-radius を CUI の版に入れ替え（`RADIUS_CUI` は書かない＝既定の `requested`） | 作り直し 7 秒。外形監視は途切れず、警告なし |
+| 続けて | CUI の鍵（印 1）を作り（運用ガイド 14.2）、写しを手元で暗号化して保管 | `cui-key check` が通る。`SIGHUP` で auth・acct・admin に `CUI_KEYS_RELOADED`。`/status` の `cuiKeyCount` 1 |
+| 12-31 00:00 | 管理面の aka-provisioner を入れ替え | 作り直し 7 秒。下流 5/5。CUI から加入者を引く口が中継で応える |
+
+```bash
+# データ面で。AP の NAS-Identifier の頭で絞れる（170 秒で止まる）
+sudo timeout 170 python3 -I radius-attrs.py wg-svc <NAS-Identifier の頭>
+```
+
+出力の例（値は作りもの）:
+
+```
+00:16:33 Access-Request nas=ap-1 CUI="\x00" Operator-Name=なし EAP 61 オクテット
+00:16:33 Access-Accept nas=ap-1 CUI="~AbCdEfGhIjKlMnOpQrStUv" Operator-Name=なし Class あり EAP 4 オクテット
+00:16:33 Accounting-Request Start nas=ap-1 CUI="~AbCdEfGhIjKlMnOpQrStUv" Operator-Name=なし Class あり
+```
+
+エッジの radsecproxy のログ（ふだんのログレベル）には Access-Accept の行が出ないので、属性が通ったことはデータ面のパケットで見た。
+
+### 場面と結果
+
+端末は置いたままで、認証し直しはルールの Session-Timeout（120 秒）か AP の設定で起こした。
+
+| # | 場面 | 結果 | 分かったこと |
+|---|---|---|---|
+| a | CUI を求めない AP（`request_cui 0`） | 合格 | Access-Request に属性 89 がなく、Access-Accept にも Accounting にも CUI は付かない（auth のログの `cui_kind` は `none`）。Accounting の IMSI は Class で決まる |
+| b | CUI を求める AP（`request_cui 1`） | 合格 | Access-Request の CUI は NUL 1 オクテット。Access-Accept に回転の値（`~` と 22 文字。管理API の加入者の `cui.current` と同じ）。AP は受け取った値を Accounting の Start・Interim・Stop に付ける |
+| c | 認証し直し | 合格 | つなぎ直した後の要求の CUI は、また NUL（AP は接続ごとに覚え直す）。同じ期間のあいだは同じ値が返る。接続を切らない認証し直し（`eap_reauth_period`）では、AP は前に受け取った値を付けて求め、同じ値が返る。どちらも高速再認証で通る |
+| d | PMKSA のキャッシュでのつなぎ直し（端末の Wi-Fi を入れ直す） | 合格 | EAP が起きず、Access-Request は 1 つも来ない。AP は、キャッシュに持っていた CUI と Class を、Stop と EAP なしの Start に付ける。acct は Stop で消したセッションを Start で作り直し（`ACCT_SESSION_RESUMED`）、IMSI が決まる。その接続は、つなぎ直しから数えた Session-Timeout で、切らずに EAP をやり直した（高速再認証） |
+| e | 回転から固定へ、固定から回転へ（加入者の設定の変更） | 合格 | 変えた後の最初の認証（高速再認証。counter は続き、文脈は消えない）から、Access-Accept と Accounting の値が固定の値になる。回転に戻すと回転の値に戻る。逆引きは、固定の値 → 加入者、回転の値 → 加入者・期間・テナント（範囲が合う。Operator-Name なしで返した値に Operator-Name を付けて聞くと、範囲が合わないと返る）。セッションの一覧にも返した値が出る。ノードの上のコマンド `cui decode`（操作者と理由つき）も同じ結果 |
+| f | Operator-Name | 合格 | 認証と Accounting の両方に付けると、回転の値は Operator-Name のないときと別の値になり（範囲が違う）、auth のログに `operator_name`、Accounting に CUI と Operator-Name が付いて届く。認証にだけ付けた場合、Accounting は CUI だけで届くが、IMSI は Class のセッションで決まり、WARN は出ない |
+| g | 期間の区切り（日本時間の 0 時）をまたぐ | 合格 | 約 2 分ごとの高速再認証で、0 時より前の最後の Access-Accept までは前の日の値、0 時を過ぎた最初の Access-Accept から新しい値（Accounting の Start も）。0 時の直後に届いた、前の日に始まったセッションの Stop は前の日の値のままで、IMSI が決まり WARN は出ない。前の日の値も逆引きでき、期間は前の日と返る。加入者の `cui.current` と `currentUntil` も変わる |
+| h | RadSec のプロキシと本物のエッジ | 合格 | 属性 89・126 は、要求も応答も、どちらもそのまま通る（エッジが手を入れるのは、NAS-Identifier、テナントの刻印、ないときに足す User-Name だけ） |
+| i | `RADIUS_CUI=always` | 合格 | 求めない AP に、`requested` では返さず（a と同じ）、`always` に変えると返す。AP は、求めていなくても受け取った CUI を覚えて Accounting に付ける。設定の変更は auth だけの作り直し（7 秒。高速再認証の文脈は残る）。確かめの後、既定に戻した |
+
+通して、認証（フル認証と高速再認証）はすべて成功、auth・acct の WARN・ERROR は 0、外形監視は途切れず、警告なし。確かめの後も、1 時間ごとの高速再認証が CUI つきで続いた。
+
+### 分かったこと
+
+- **hostapd は、CUI を接続ごとに覚え直す**。つなぎ直すたびに NUL で求め、Access-Accept の値を覚えて、その接続の Accounting に付ける。PMKSA のキャッシュにも持つので、EAP を経ないつなぎ直しでも Accounting に付く。求める設定にしていなくても、Access-Accept に付いていれば覚えて Accounting に付ける。
+- **期間の途中で始まったセッションの Accounting は、始まったときの値のまま届く**（AP が覚えた値）。aka-radius は前の期間の値も鍵で戻せるので、IMSI は決まる（ふだんは、その前に Class のセッションで決まる）。
+- **Operator-Name は、認証と Accounting で別々に付ける設定**なので、片方だけになりうる。その場合も、Accounting の IMSI は Class のセッションで決まる。
+- 接続を切らない認証し直し（`eap_reauth_period`）は Accounting の Start を伴わないので、aka-radius のセッションが認証のたびに 1 件増える（Stop が来ない分は 24 時間で消える。CUI より前からの作り）。AP の電源を落としたときも Stop は届かず、同じ扱いになる。
+- AP の側から端末を切る形では、端末がすぐにはつなぎ直さず、PMKSA の場面にならなかった（場面 d は、端末の Wi-Fi の入れ直しで取った）。
+
+### 片付けと、確かめていないこと
+
+- 加入者の設定は回転に、ルールの Session-Timeout は元の値に、`RADIUS_CUI` は既定に戻した。CUI の鍵は残してある。AP の確かめ用の設定は、aka-ossbss の画面ができた後の確かめのために残してある（電源は落としてある）。
+- 確かめていないこと: aka-ossbss の画面からの設定と逆引き（まだない）、hostapd のほかの AP の製品、通信モデムつきの PC と iPhone、EAP-AKA'、`RADIUS_CUI=off` と 24 時間以外の期間（手元の検証環境と単体の試験で確かめた）、Operator-Name を Accounting にだけ付ける形、同じ固定の値を複数の SIM に付けた加入者。
