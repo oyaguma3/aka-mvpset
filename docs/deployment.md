@@ -1,6 +1,6 @@
 # 配置の手順書（VPS）
 
-- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。v1.2.0（2026-12）で、§8.6 を aka-ossbss だけが変わる版に上げる形にした。2026-12 に、ops-pc を別の PC へ移す手順（§11.1。VPS にはまだ当てていない）、置く PC の前提、取得の失敗の Slack への知らせ（§11）を足した。v1.3.0（2026-12）で、データ面の aka-radius が変わる版に上げる手順（§8.7）、仮名と高速再認証を使い始める手順（§8.8）、外形監視の道具の組み合わせ（§9.4）、アプリの数に足したもの（§9.5）、仮名の鍵のファイルの扱い（§10・§12・§13）を足した（確認事項 MD4・MD5）。§8.7・§8.8 は 2026-12-07〜09 に VPS で行い、その結果で直した（§15）。v1.4.0（2026-12）で、§8.4 に、ひな形の変わらない版でも束の radsecproxy のイメージが変わると全テナントが古くなることと、エッジの DB の移行と接続の数え直しを足した。v1.5.1（2026-12）で、DNS のレコードの登録の確かめ（§8.5）と、v1.5.0 から上げる注意（§8.6）を足した。v1.5.0（2026-12）で、環境を新しく立てる読み手に向けて、流れと先に決めること（§0）、顧客の入口を開く手順（§8.9）、ops-pc の PC が止まっているときの扱い（§11.3）、秘密の値の保管の決め方（§12）を足し、検証の環境に固有の書き方を改めた（この形で新しい環境を最初から通すことは、まだ行っていない。§15）。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめ、VPS の上の確かめは段階 5・6 と、その後の版ごとに行った（§15）。
+- 状態: 段階 5 の手順 5-1 で書いた（2026-11-05）。v1.1.0（2026-12）で、顧客の入口の扱い（§8.2）、v1.0.0 から上げる手順（§8.6）、KEK の行（§12）を足した。v1.2.0（2026-12）で、§8.6 を aka-ossbss だけが変わる版に上げる形にした。2026-12 に、ops-pc を別の PC へ移す手順（§11.1。VPS にはまだ当てていない）、置く PC の前提、取得の失敗の Slack への知らせ（§11）を足した。v1.3.0（2026-12）で、データ面の aka-radius が変わる版に上げる手順（§8.7）、仮名と高速再認証を使い始める手順（§8.8）、外形監視の道具の組み合わせ（§9.4）、アプリの数に足したもの（§9.5）、仮名の鍵のファイルの扱い（§10・§12・§13）を足した（確認事項 MD4・MD5）。§8.7・§8.8 は 2026-12-07〜09 に VPS で行い、その結果で直した（§15）。v1.4.0（2026-12）で、§8.4 に、ひな形の変わらない版でも束の radsecproxy のイメージが変わると全テナントが古くなることと、エッジの DB の移行と接続の数え直しを足した。v1.5.1（2026-12）で、DNS のレコードの登録の確かめ（§8.5）と、v1.5.0 から上げる注意（§8.6）を足した。v1.6.0（2027-01）で、aka-radius・aka-provisioner・aka-ossbss が変わる版に上げる順（§8.6・§8.7）、Chargeable-User-Identity（CUI）を使い始める手順（§8.10）、CUI の鍵の保管（§10・§12・§13）、アプリの数の CUI のラベルとパネル（§9.5）を足した。v1.5.0（2026-12）で、環境を新しく立てる読み手に向けて、流れと先に決めること（§0）、顧客の入口を開く手順（§8.9）、ops-pc の PC が止まっているときの扱い（§11.3）、秘密の値の保管の決め方（§12）を足し、検証の環境に固有の書き方を改めた（この形で新しい環境を最初から通すことは、まだ行っていない。§15）。検証機のリハーサル（`verify/deploy-rehearsal/`）で WireGuard・nftables・SSH・取得の流れを確かめ、VPS の上の確かめは段階 5・6 と、その後の版ごとに行った（§15）。
 - 位置づけ: MVP セットのノードを VPS に置く手順の正本。各ノードの中の導入は各ノードの運用ガイドに従い、本書は VPS とノードの間（ホスト、WireGuard、nftables、Docker、イメージ、監視、ログとバックアップの取得）を受け持つ。決めたことは要件と構成の概要（以下「概要」）§18.11 の S5-1〜S5-17 と、5-1 の確認事項 D1〜D16（概要 §18.11 の後の記録）。
 - 読み手は、環境（検証の環境、商用の環境）を新しく立てる人と、立てた環境を運用する人。初めて立てるときは §0 から読む。検証の環境（段階 5・6 で立てた 5 台）で確かめた経過は、§15 と概要に書いてある。
 - ユーザー（事業者の契約者）の作業は [deployment-console.md](deployment-console.md) に分けた。
@@ -250,6 +250,7 @@ ssh aka-data 'gunzip | docker load' < "$WORK/images/data.tar.gz"
 - aka-vecgen: 運用ガイド 2〜4 章。`.env` の `VECGEN_ADMIN_PUBLISH` を `wg-svc` のアドレスの 9443、`VECGEN_ADMIN_TLS_HOSTS` にそのアドレスを足す。データ面の Fluent Bit に送る重ね合わせ（`COMPOSE_FILE=compose.yaml:compose.fluent-bit.yaml`）。
 - aka-radius: 運用ガイド 2〜4 章（`/opt/aka-radius/deployments`）。**`.env` に `COMPOSE_PROJECT_NAME=aka-radius` を書く**（ディレクトリの名前 `deployments` のままだと、プロジェクト名とボリューム名が `deployments` になる）。`RADIUS_UDP_BIND`・`RADIUS_ADMIN_BIND` を `wg-svc` のアドレスに。管理API のサーバー証明書の SAN にもそのアドレスを入れる（`admin-cert create -hosts aka-radius-admin,<アドレス>`）。aka-vecgen への共有ネットワークの重ね合わせ（`docker-compose.aka-av.yml`）。
 - aka-radius の仮名と高速再認証（v1.3.0 から）は既定で使わない（`RADIUS_IDENTITY_ISSUE` の既定は `none`）。新しく導入するときも、仮名の鍵のファイル（`deployments/pseudonym/keys`）は作らなくてよい。使い始めるのは §8.8。
+- aka-radius の Chargeable-User-Identity（CUI。v1.6.0 から）は、既定では CUI を求めた AP にだけ返す設定（`RADIUS_CUI` の既定は `requested`）だが、CUI の鍵のファイル（`deployments/cui/keys`）を作るまで、回転の値（加入者の既定）は返さない。新しく導入するときも、鍵のファイルは作らなくてよい。使い始めるのは §8.10。
 - 両方とも `--no-build`。
 
 ### 8.2 管理面（aka-provisioner → aka-ossbss → radsec-ca）
@@ -289,7 +290,7 @@ DNS のレコード（エッジの名前の A レコードと、スロットの�
 - v1.5.1 から、aka-ossbss が登録を確かめる（10 分ごと。aka-ossbss の運用ガイド 14.5）。登録したら、「RadSec」の「DNS に登録するレコード」のタブで「今すぐ確かめる」を押し、「登録」の列が「一致」になったことを見てから、AP や Box の設定に進む。足して 30 分たっても登録していない名前と、別のアドレスを指している名前は、ダッシュボードに件数が出る（通知には出ない）。管理面から外へ出る DNS（UDP・TCP の 53 番）が通ること（§4 の nftables は外向きを絞っていない）。
 - AP をつなぐ手順は aka-ossbss の `docs/ap-connection-guide.md`、RadSec のプロキシ（Box）を拠点に置く形は [Box の手順書](box-guide.md)、つないだ後の確かめは[受入試験の手順書](acceptance-test.md)。
 
-### 8.6 aka-ossbss だけが変わる版に上げる（v1.0.0 から v1.1.0、v1.1.0 から v1.2.0、v1.4.0 から v1.5.0、v1.5.0 から v1.5.1）
+### 8.6 aka-ossbss だけが変わる版に上げる（v1.0.0 から v1.1.0、v1.1.0 から v1.2.0、v1.4.0 から v1.5.0、v1.5.0 から v1.5.1）と、v1.6.0 の管理面
 
 v1.1.0・v1.2.0 で変わったのは aka-ossbss だけ（ほかのノードは v1.0.0 と同じコミット）。v1.5.0 も、v1.4.0 から変わったのは aka-ossbss だけ。管理面の aka-ossbss だけを入れ替え、データ面・エッジ・監視ノードには触れない（エッジに束を読み込むと radsecproxy のイメージの ID が変わり、全テナントが「古い」になって §8.4 の反映し直しが要るため）。
 
@@ -301,9 +302,13 @@ v1.1.0・v1.2.0 で変わったのは aka-ossbss だけ（ほかのノードは 
 - v1.1.0 は 2026-12-01 に VPS で行い、作り直しは 8 秒、外形監視は途切れなかった（概要 §18.15）。
 - v1.5.0 は `compose.yaml` が変わっている（画面の題 `OSSBSS_SITE_NAME` を渡す行が足され、認証アプリに出る名前 `OSSBSS_LOGIN_DISPLAY_NAME` は、空なら題と同じになった）。3 の `/opt/aka-ossbss` の置き直しを省かない（イメージだけを入れ替えると、`.env` に題を書いても効かない）。`.env` に `OSSBSS_LOGIN_DISPLAY_NAME=aka-ossbss` の行が残っていると、題を変えても認証アプリに出る名前は前のままになる（aka-ossbss の運用ガイド 12 章）。検証の環境では 2026-12-26〜27 に 3 回行い、作り直しはどれも 6 秒で、外形監視は途切れなかった。
 - v1.5.1 は移行 `0012` が流れ、`compose.yaml` が変わっている（DNS の確かめの設定を渡す行）。3 の `/opt/aka-ossbss` の置き直しを省かない。`.env` は変えなくてよい。上げて約 1 分後から DNS のレコードの登録の確かめが動き、DNS に登録していない名前は 30 分で「未登録」になってダッシュボードに件数が出る（§8.5）。確かめを動かさないときは、上げる前に `.env` に `OSSBSS_RADSEC_DNS_INTERVAL=0` を書く。検証の環境では 2026-12-29 に 2 回行い、作り直しはどちらも 6 秒で、外形監視は途切れなかった。
+- v1.6.0 は、aka-ossbss のほかに、データ面の aka-radius と管理面の aka-provisioner も変わる（CUI。概要 §18.21）。**先に aka-radius（§8.7）と aka-provisioner を上げてから、aka-ossbss を上げる**（下流が前の版のままだと、CUI の欄と列は出ず、「CUI から探す」は誤りになる）。
+  - aka-provisioner: 束の `images/mgmt.tar.gz` から `aka-provisioner:<短いコミット>` だけを取り出して読み込み（3 と同じやり方。タグは版ごとに違うので、前のイメージはそのまま残る）、`/opt/aka-provisioner` を `src/aka-provisioner.tar` で置き直し（§6 の置き直しのコマンド）、`.env` の `PROVISIONER_VERSION` を `images.txt` の最後の行の値にして、`cd /opt/aka-provisioner && docker compose up -d --no-build aka-provisioner` で作り直す。`check-downstream` が 5 つとも通ること。検証の環境では作り直しは 7 秒で、その間は aka-ossbss の画面の下流の操作が誤りになる（認証には響かない）。
+  - aka-ossbss: 1〜4 のとおり。DB の移行はなく、`.env` と `compose.yaml` も変わらない。検証の環境では 2027-01-01 に行い、作り直しは 6 秒で、外形監視は途切れなかった。
+  - CUI を実際に返し始めるのは、別の手順（§8.10）。上げただけでは、どの端末にも返らない。
 - 前の版に戻すときは、上げる前のバックアップから DB も戻す（移行した DB では前の版は起動しない。aka-ossbss の運用ガイド 11・12 章）。
 
-### 8.7 データ面の aka-radius が変わる版に上げる（v1.2.0 から v1.3.0）
+### 8.7 データ面の aka-radius が変わる版に上げる（v1.2.0 から v1.3.0、v1.5.1 から v1.6.0）
 
 手元の検証環境（`verify/reauth/`）で確かめた範囲から書き、2026-12-07 に VPS でこのとおりに行って直した手順である（結果は §15）。前の版へ戻す流れだけは、VPS でも通していない。
 
@@ -358,6 +363,15 @@ v1.3.0 で動きが変わるのは、データ面の aka-radius だけ（仮名�
 - **仮名か再認証 ID を渡した後（§8.8 の後）に戻すと、前の版は仮名と再認証 ID を読まずに永続 ID を求める。** 既定の設定の端末は永続 ID を返してつながるが、永続 ID を返さない設定の端末は、端末の側でその設定を変えるまでつながらなくなる（aka-radius の運用ガイド 11 章・13.7）。渡し始めた後は、前の版に戻さずに `RADIUS_IDENTITY_ISSUE` を `none` にして止める（鍵のファイルは残す。同 13.5）。
 - 戻す流れは、手元でも VPS でも通していない。
 
+v1.5.1 から v1.6.0 に上げるとき（Chargeable-User-Identity。概要 §18.21、aka-radius の運用ガイド 11 章・14 章）:
+
+- 手順は上の 1〜5 と同じ。6（外形監視の道具）は、v1.3.0 で入れ替えてあれば要らない（`versions.env` の `EAPAKA_TEST_REF` は変わっていない）。7（アプリの数の部品）は、ラベル `cui_kind` とパネルが足されているので置く（§9.5）。
+- compose にマウント `./cui` が足されている。3 の置き直しを、作り直しより先に行う（`deployments/cui/` が置かれる）。`.env` は `RADIUS_VERSION` だけを変える。`RADIUS_IDENTITY_ISSUE` と仮名の鍵のファイルは、そのまま残る。Valkey のデータの移行はない（加入者の CUI の設定の項目と、固定の値の索引が足されるだけ）。
+- 確かめる（5 に加えて）: auth の起動のログ `auth起動開始` の `cui` が `requested`。auth に `CUI_KEYS_NONE`（WARN。CUI を返す設定なのに鍵がない、という知らせ。鍵を置く（§8.10）までは出る。CUI を使わないなら、`.env` に `RADIUS_CUI=off` と書けば INFO になる）。管理API の `/status` の版が 2.2.0 で、`cuiKeyCount` が 0。
+- 入れ替えただけでは、どの端末にも CUI は返らない（回転の値は鍵のファイルを置くまで返さず、固定の加入者はまだいない）。
+- 続けて、管理面の aka-provisioner と aka-ossbss を上げる（§8.6 の v1.6.0 の項目）。
+- 検証の環境では 2026-12-30 に行い、作り直しは 7 秒で、外形監視は途切れなかった。前の版へ戻す流れは、この版でも通していない。
+
 ### 8.8 仮名と高速再認証を使い始める
 
 §8.7 で上げた後に、別の日に行ってよい。手順は aka-radius の運用ガイド 13.2（鍵のファイルを作る → 持ち主と権限 → `pseudonym-key check` → 写しの保管 → `.env` → auth と acct の作り直し → 起動のログ）で、本書には MVP セットの配置で足すことだけを書く。VPS では 2026-12-07 に行い、実機 2 種類で確かめた（§15、`verify/reauth/vps/README.md`）。
@@ -391,6 +405,32 @@ v1.3.0 で動きが変わるのは、データ面の aka-radius だけ（仮名�
 - 監視ノードが外から見るのは運用の入口のホスト名（`inventory.env` の `OSSBSS_URL`）だけで、顧客の入口のホスト名は見ていない。
 - 顧客の入口を開くと、aka-ossbss の KEK は利用者の確認コードの秘密の値も守る（§12 の表）。
 - 閉じる（運用の入口に戻す）ときは、運用ガイド 15.1 の終わり。
+
+### 8.10 Chargeable-User-Identity（CUI）を使い始める
+
+§8.7 で v1.6.0 に上げた後に、別の日に行ってよい。手順は aka-radius の運用ガイド 14.2（鍵のファイルを作る → 持ち主と権限 → `cui-key check` → 写しの保管 → 読ませる → ログ）で、本書には MVP セットの配置で足すことだけを書く。検証の環境では 2026-12-30 に行い、CUI を求める実機の AP で確かめた（§15、`verify/reauth/vps/README.md`）。
+
+- **何を置くと何が返るか**: 回転の値（加入者の既定）を返すには、CUI の鍵のファイルが要る。固定の値（aka-ossbss の画面で、加入者ごとに決める）は、鍵がなくても返る。どちらも、既定の設定（`RADIUS_CUI=requested`）では、Access-Request に CUI を付けて求めた AP にだけ返す。CUI を返しても返さなくても、認証の可否は変わらない。
+- 鍵のファイル（データ面の `/opt/aka-radius/deployments/cui/keys`。UID 65532、600。仮名の鍵のファイルとは別に作る）は、ノードの上ではビルドしないので、動いている auth で作る（運用ガイド 14.2 の 1 の後ろの形。検証の環境でもこの形で作った）。
+
+  ```bash
+  cd /opt/aka-radius/deployments
+  ( umask 077; touch cui/keys )
+  docker compose exec -T auth aka-radius cui-key gen -indicator 1 >> cui/keys
+  sudo chown 65532:65532 cui/keys && sudo chmod 600 cui/keys
+  docker compose exec -T auth aka-radius cui-key check
+  ```
+
+- 作ったら、**写しを手元に取り、KEK の写しと同じ場所に、同じ形で暗号化して保管する**（§12）。毎日のバックアップには入らない（§10）。鍵を足したら取り直す。`/opt/aka-radius` を置き直しても（§6）、このファイルは残る。
+- 読ませるのは、`.env` を変えていなければ `SIGHUP` でよい（運用ガイド 14.2 の 5。auth・acct・admin は止まらない）。**続けて `docker compose up -d --no-build auth acct admin` を動かす**（`SIGHUP` を受けたコンテナに付く「手で止めた」の印を消す。§8 の頭の注記。動いているコンテナは作り直されない）。3 つのコンテナのログに `CUI_KEYS_RELOADED`、管理API の `/status` の `cuiKeyCount` が鍵の数になる。
+- 返す条件を変えるとき（`RADIUS_CUI` を `off`・`always` に）は、`.env` に書いて auth を作り直す（`docker compose up -d --no-build auth`。検証の環境で 7 秒。高速再認証の文脈は残る）。`always` は、CUI を求める設定のない AP にも返す設定で、AP が受け取った値を Accounting に付ける製品のときに意味がある（実機の 1 台は、求めていなくても受け取った値を Accounting に付けた）。期間（`RADIUS_CUI_PERIOD`）を変えるときは、auth と admin の両方を作り直す（運用ガイド 14.1）。
+- AP の側で、CUI を求める設定にする（製品による。受入試験の手順書 6.5 と 11 章）。求めない AP には、既定では返らない。
+- 確かめ方: auth のログの `AUTH_SUCCESS`・`REAUTH_SUCCESS` の `cui_kind`（`rotate`・`fixed`。`none` は返さなかった。運用ガイド 14.7 の「CUI が返らないとき」の順に見る）、aka-ossbss の加入者の詳細の「今の値」とセッションの一覧の CUI の列（実機が受け取った値と一致した）、アプリの数のパネル（§9.5）。Wi-Fi を切って入れ直すだけでは認証（EAP）が起きないことがあるのは、§8.8 と同じ。
+- 加入者ごとの設定（回転と固定）と、値から加入者を探すのは、aka-ossbss の画面で行う（aka-ossbss の運用ガイド 16 章）。固定の値は AP と Accounting の記録に流れるので、秘密の値を入れない。
+- 鍵は定期には入れ替えない。行を消すと、その鍵で作った値から加入者を戻せなくなるので、13 か月は消さない（aka-radius の運用ガイド 14.5）。
+- 使うのをやめるときは、`.env` に `RADIUS_CUI=off` と書いて auth を作り直す。**鍵のファイルは消さない**（返した値から加入者を調べるのに要る）。
+- 回転の値が変わるのは、期間の区切り（既定は日本時間の 0 時）の後の、各端末の最初の認証から。区切りの時刻に認証をし直させることはしない。区切りより前に始まったセッションの Accounting は、始まったときの値のまま届く（aka-radius は前の期間の値も戻せる）。
+- 外形監視は変わらない（CUI を求めない、永続 ID のフル認証。§9.4）。
 
 ## 9. 監視
 
@@ -447,7 +487,7 @@ Alertmanager は警告の名前とノードでまとめ（`group_by`）、最初
 
 | 数（counter） | ノード | ラベル |
 |---|---|---|
-| `aka_auth_log_events_total` | data（aka-radius の auth） | `event_id`・`level`・`reason`・`source_id`・`eap_type`、v1.3.0 から `key_indicator`・`requested` |
+| `aka_auth_log_events_total` | data（aka-radius の auth） | `event_id`・`level`・`reason`・`source_id`・`eap_type`、v1.3.0 から `key_indicator`・`requested`、v1.6.0 から `cui_kind` |
 | `aka_acct_log_events_total` | data（aka-radius の acct） | `event_id`・`level`・`reason` |
 | `aka_vecgen_log_events_total` | data（aka-vecgen） | `event_id`・`level`・`reason` |
 | `aka_ossbss_log_events_total`・`aka_provisioner_log_events_total` | mgmt | `event_id`・`level` |
@@ -455,6 +495,7 @@ Alertmanager は警告の名前とノードでまとめ（`group_by`）、最初
 
 - IMSI・テナント・NAS-Identifier はラベルにしない。項目のない行は、そのラベルなしで数える。`eap_type` は EAP の種類の番号（23 が EAP-AKA、50 が EAP-AKA'）。
 - `key_indicator` は仮名の鍵の印（0〜15。`PSEUDONYM_ISSUED`・`PSEUDONYM_ACCEPTED` の行にある）、`requested` は端末が AKA-Client-Error を返したときに、その前に端末へ求めていたもの（`EAP_CLIENT_ERROR` の行。`permanent_id`・`fullauth_id`・`challenge`・`reauthentication`）。どちらも値の種類が少ない。仮名と再認証 ID そのものはラベルにしない。
+- `cui_kind` は、Access-Accept に返した Chargeable-User-Identity の種類（`AUTH_SUCCESS`・`REAUTH_SUCCESS` の行にある。`rotate`・`fixed`・`none`）。CUI の値と Operator-Name はラベルにしない。このラベルが付いても、成功の数の規則（`aka:auth_success:rate5m`・`aka:reauth_success:rate5m`）は種類をまたいで足す（規則の試験で確かめている）。
 - `event_id` の意味は aka-radius の D-04 ログ仕様設計書、aka-vecgen・aka-ossbss の運用ガイド。拒否はひとまとめの `event_id` がないので、D-04 で結果が Reject になる `event_id` を並べた記録の規則 `aka:auth_reject:rate5m`・`aka:auth_reject_by_reason:rate5m` で見る（成功は `aka:auth_success:rate5m`）。v1.3.0 から、拒否に `REAUTH_FAILED`（高速再認証の応答の検証の失敗）と `EAP_IDENTITY_ENCRYPTED` を足した。
 - 成功は、フル認証（`AUTH_SUCCESS`。`aka:auth_success:rate5m`）と高速再認証（`REAUTH_SUCCESS`。記録の規則 `aka:reauth_success:rate5m`）を別に数える。高速再認証は取得先を呼ばないので、aka-vecgen の払い出しの数はフル認証の分だけになる。`REAUTH_FALLBACK`（高速再認証をせずフル認証にした）は拒否ではなく、理由（`reason`）ごとにパネルで見る。
 - `RADIUS_OVERLOAD` は 1 秒に 1 行に間引くので、行数は捨てた要求の数ではない（起きたかどうかを見る）。
@@ -471,6 +512,15 @@ Alertmanager は警告の名前とノードでまとめ（`group_by`）、最初
 
   発行の設定が `none`（既定）のあいだは、高速再認証の成功が 0 のままで、足した 4 つのパネルにはほとんど何も出ない（ほかの EAP サーバーの仮名や再認証 ID を持った端末が来れば、読めない仮名と ID を求めた数が出る）。
 
+- Chargeable-User-Identity（v1.6.0。aka-radius の運用ガイド 14.7）のために、パネルを 2 つ足した。
+
+  | パネル | 見るもの |
+  |---|---|
+  | CUI を返した認証（種類別、1 秒あたり） | 成功（フル認証と高速再認証）の `cui_kind` 別。`none` は CUI を返さなかった成功（AP が求めていない、返さない設定、回転の加入者で鍵がない）。AP に求める設定を入れたのに `none` のままなら、運用ガイド 14.7 の順に見る |
+  | CUI の鍵の読み込みと誤り（数え始めてからの累計） | auth と acct の `CUI_KEYS_LOADED`・`CUI_KEYS_RELOADED`・`CUI_KEYS_NONE`・`CUI_KEYS_LOAD_ERR`、`CUI_ISSUE_ERR`（回転の値を作れなかった）、Accounting の `ACCT_CUI_SCOPE_MISMATCH`・`ACCT_CUI_LOOKUP_ERR`。起動か読み直しのときに 1 回だけ出る行が多く、`increase()` では最初の 1 回が見えないので、累計で出している（Fluent Bit を起動し直すと 0 に戻る）。admin のログは数えていない |
+
+  鍵を置く前は、auth の `CUI_KEYS_NONE`（WARN）が起動のたびに 1 つ増える（§8.7）。
+
 置き方（data の例。mgmt は `/opt/aka-provisioner/.env` と `compose.mgmt.yaml`）:
 
 ```bash
@@ -483,7 +533,7 @@ deploy/bin/push-host "$WORK/out" mon files monitor  # 取り先 fluent-bit、規
 
 - Fluent Bit を作り直す数秒の間、各コンテナのログは Docker のログドライバーがためる（`fluentd-async`）。
 - もう置いてあるノードで、数え方の設定（`fluent-bit.<役>.yaml`）だけを新しくするときは、`files` の段で置いた後に `docker compose up -d --no-build --force-recreate fluent-bit` で作り直す（`up -d` だけでは作り直されず、動いている Fluent Bit は置き換える前のファイルを見続ける。§8.7 の 7）。
-- 警告（`deploy/monitor/prometheus/rules.yml` の `aka-kpi`）: 取得先の遮断器が開いた（`AuthSourceCircuitOpen`、critical）、取得先の一時的な誤りか契約に合わない応答が 10 分続く（`AuthSourceErrors`）、RADIUS の過負荷（`RadiusOverload`）、エッジへの反映の失敗か反映し直しの止まり（`EdgeApplyFailed`）、数の口を 5 分取れない（`KpiScrapeFailed`）。拒否の率・Accounting の誤り・課金の締めの失敗は警告にしない（ダッシュボードで見る）。v1.3.0 で足した数（高速再認証、仮名、端末が断った要求）にも警告は付けていない。
+- 警告（`deploy/monitor/prometheus/rules.yml` の `aka-kpi`）: 取得先の遮断器が開いた（`AuthSourceCircuitOpen`、critical）、取得先の一時的な誤りか契約に合わない応答が 10 分続く（`AuthSourceErrors`）、RADIUS の過負荷（`RadiusOverload`）、エッジへの反映の失敗か反映し直しの止まり（`EdgeApplyFailed`）、数の口を 5 分取れない（`KpiScrapeFailed`）。拒否の率・Accounting の誤り・課金の締めの失敗は警告にしない（ダッシュボードで見る）。v1.3.0 で足した数（高速再認証、仮名、端末が断った要求）と、v1.6.0 で足した数（CUI）にも警告は付けていない。
 - 規則を変えたら、手元で試験を流す: `docker run --rm -v "$PWD/deploy:/d:ro" --entrypoint promtool prom/prometheus:v3.15.1 test rules /d/monitor-tests/rules_test.yml`
 
 ## 10. バックアップとログの取得
@@ -497,8 +547,9 @@ deploy/bin/push-host "$WORK/out" mon files monitor  # 取り先 fluent-bit、規
 | エッジ | `radsec-edge backup -out` で DB の写し（`data/backup.db`）を作り、`/var/lib/radsec-edge/data` を動いている DB のファイルを除いて写す（radsec-edge を止めない。段階 6-0 の U6-10。前は止めて写していたので、管理API が約 1 秒止まり、起動のときに全テナントに CRL の読み直しの SIGHUP が出ていた）。`.env`・ピン |
 | 監視 | `/opt/aka-monitor` の設定 |
 
-- **KEK と Tunnel のトークンは入れない**（別に保管する。§12）。**aka-radius の仮名の鍵のファイル（`pseudonym/keys`。v1.3.0 から。使っているとき）も入れない**（`backup.sh` は写さない。高速再認証の文脈の鍵は、このファイルの鍵で包んで Valkey に置いてあるので、Valkey の写しと同じ所に置かない。aka-radius の運用ガイド 13.4。別に保管する。§12）。一括投入の後は手でも取る（`sudo /usr/local/lib/aka/backup.sh`）。データ面を戻すと、最後のバックアップの後の一括投入は失われる（鍵は aka-vecgen にしかない）。
+- **KEK と Tunnel のトークンは入れない**（別に保管する。§12）。**aka-radius の仮名の鍵のファイル（`pseudonym/keys`。v1.3.0 から。使っているとき）も入れない**（`backup.sh` は写さない。高速再認証の文脈の鍵は、このファイルの鍵で包んで Valkey に置いてあるので、Valkey の写しと同じ所に置かない。aka-radius の運用ガイド 13.4。別に保管する。§12）。**CUI の鍵のファイル（`cui/keys`。v1.6.0 から。使っているとき）も入れない**（同じく別に保管する。§12）。一括投入の後は手でも取る（`sudo /usr/local/lib/aka/backup.sh`）。データ面を戻すと、最後のバックアップの後の一括投入は失われる（鍵は aka-vecgen にしかない）。
 - aka-radius の Valkey を写しから戻したとき（仮名の鍵のファイルはそのまま）: 発行済みの仮名は読める（対応表を持たず、鍵で読むため）。高速再認証の文脈は写しの時点のものに戻るので、端末が今持っている再認証 ID は使えず、次の認証がフル認証になる（通らなくなることはない。aka-radius の運用ガイド 10 章・13.4）。この動きは、手元の検証環境で戻して確かめた（2026-12-06。概要 §20.7、`verify/reauth/results/recovery.txt`）。戻った文脈は、端末がその後に使い終えた再認証 ID のままなので、「再認証 ID は 1 回で使い切り」は戻しをまたぐと成り立たない（通れるのはその文脈の鍵を持つ端末だけで、次のフル認証で置き換わる。製品は変えない。概要 §18.17 の SR8）。鍵のファイルも失ったときは、保管した写しから戻せば発行済みの仮名で通り、戻せなければ永続 ID を返さない設定の端末がつながらなくなる（§13）。
+- aka-radius の Valkey を写しから戻すと、加入者ごとの CUI の返し方（回転か固定、固定の値。v1.6.0 から）は、写しの時点に戻る（認可ポリシーと同じ）。写しの後に変えた分は、aka-ossbss の監査ログ（操作「CUI の変更」）から探して、画面でやり直す。回転の値は、鍵のファイルと時刻から作るので変わらず、前の値も今までどおり戻せる（aka-radius の運用ガイド 14.8）。
 - 同じスクリプトが、ログと監査ログの圧縮した前の日までのもの（logrotate の `*.gz`、監査ログの `audit-*.jsonl.gz`）を `/srv/aka-pull/logs/<名前>/` に写す（ノードの 14 日分と同じ）。対象は `/etc/aka/export.list`。
 - ops-pc が毎日取りに行く（§11）。各ノードの `pull` は `rrsync -ro /srv/aka-pull` だけを動かせる（読むことしかできない）。**5-1 の確認事項 D13 の「ACL で読み取りだけを与える」は、各ノードのファイルの作り方（600 で作るもの）に左右されるので、root が `/srv/aka-pull` に写す形に改めた。**
 - logrotate の設定は各ノードの運用ガイドの例に、データ面と管理面だけ `su root root` を足したもの（`deploy/host/logrotate/`）。**データ面と管理面のログのディレクトリ（`logs_on_host`）は、`/opt` に置いたときの権限のまま作業ユーザーの持ち物でグループが書ける（775）ので、`su` の指定がないと logrotate は「安全でない権限」として全部のファイルを飛ばし、失敗で終わる。** 2026-12-07 に VPS で、導入のとき（11-12）から毎日失敗していたのを見つけた（ログが 1 本のまま大きくなり、圧縮した前の日までのログを写す作りなので、この 2 台のアプリのログが ops-pc に届いていなかった。ログそのものは失っていない）。直して手で 1 回動かし、Fluent Bit が新しいファイルに書き続けることを確かめた。ディレクトリの権限を直す方法は、`/opt` を置き直すたびに戻るので採らない。エッジのログのディレクトリは root の持ち物（755）なので当たらない。
@@ -671,6 +722,7 @@ ops-pc の PC が止まっても（停電、再起動の後にディスクのパ
 | aka-ossbss の KEK（一括投入の待ちのファイル、v1.1.0 から利用者の確認コードの秘密の値） | 管理面 `/opt/aka-ossbss/secrets/kek` | 同 | 入れない | 同 | 待ちのジョブが消える。顧客の入口を開いていれば、パスワード＋確認コードだけの利用者は招待のやり直し（aka-ossbss の運用ガイド 6.4） |
 | radsec-ca の KEK | 管理面 `/opt/radsec-ca/secrets/kek` | 同 | 入れない | 同 | 全 CA を作り直す（全 AP の証明書の出し直し） |
 | aka-radius の仮名の鍵（v1.3.0 から。仮名か高速再認証を使うときだけある。§8.8） | データ面 `/opt/aka-radius/deployments/pseudonym/keys`（UID 65532、600） | aka-radius の運用ガイド 13.2 | 入れない | KEK と同じく、手元で暗号化して保管（鍵を足したら取り直す） | 発行済みの仮名がすべて読めなくなり、高速再認証の文脈は開けずにフル認証になる。既定の設定の端末は永続 ID を返してつながるが、永続 ID を返さない設定の端末は、端末の側で設定を変えるまでつながらない。新しい鍵を作って続ける（同 13.4・13.7） |
+| aka-radius の CUI の鍵（v1.6.0 から。回転の CUI を返すときだけある。§8.10） | データ面 `/opt/aka-radius/deployments/cui/keys`（UID 65532、600） | aka-radius の運用ガイド 14.2 | 入れない | 仮名の鍵と同じく、手元で暗号化して保管（鍵を足したら取り直す） | それまでに返した回転の値から、加入者を戻せなくなる。認証は止まらず、固定の値も変わらない。新しい鍵を作るまで、回転の加入者には CUI を返さない（同 14.5・14.8） |
 | Cloudflare Tunnel のトークン | 管理面 `/opt/aka-ossbss/secrets/tunnel-token` | Cloudflare のダッシュボード | 入れない | Cloudflare から取り直せる | 取り直す |
 | 管理用 mTLS の鍵（aka-provisioner・aka-ossbss のクライアント証明書、各ノードのサーバー証明書） | 各ノード（`downstreams/`、`certs/`、各 DB と Valkey） | 各運用ガイド | 入る | — | 作り直してピンと登録簿を入れ替える |
 | ピンのファイル | 各ノードの `secrets/admin-clients` | 同 | 入る | — | 書き直す |
@@ -691,12 +743,13 @@ shred -u *.kek   # 3 つとも「復号できた」と出てから
 ```
 
 - aka-radius の仮名の鍵のファイルの写し（§8.8 で作ったときと、鍵を足したときに取る）も、KEK の写しと同じ場所に置き、同じ形（`gpg --symmetric --cipher-algo AES256`。復号できることを確かめてから平文を消す）で暗号化する。ops-pc が取った Valkey のバックアップと同じ PC に置くことになっても、暗号化してあればパスフレーズなしには開けない（平文の写しを Valkey のバックアップと並べて置かない。aka-radius の運用ガイド 13.4）。この鍵は加入者の鍵（Ki・OPc）ではないが、漏れると仮名から IMSI を読める。
+- aka-radius の CUI の鍵のファイルの写し（§8.10 で作ったときと、鍵を足したときに取る）も、同じ場所に、同じ形で暗号化して置く。漏れると、回転の CUI の値から IMSI と期間を読める。
 - **保管先と担当**は、環境を立てる前に決める（§0.2。S5-17）。決め方:
-  - KEK と仮名の鍵の暗号化した写しは、作業の場所（ops-pc の PC）と、**もう 1 か所**（別の拠点の媒体や、組織の保管の仕組み）に置く。作業の場所だけに置くと、その PC とノードを同じ時期に失ったとき（PC の故障とノードの障害が重なる）に、KEK を戻せない（aka-vecgen なら全加入者の鍵の登録し直しになる）。
+  - KEK・仮名の鍵・CUI の鍵の暗号化した写しは、作業の場所（ops-pc の PC）と、**もう 1 か所**（別の拠点の媒体や、組織の保管の仕組み）に置く。作業の場所だけに置くと、その PC とノードを同じ時期に失ったとき（PC の故障とノードの障害が重なる）に、KEK を戻せない（aka-vecgen なら全加入者の鍵の登録し直しになる）。
   - 暗号化した写しとパスフレーズを同じ所に置かない。パスフレーズは運用者のパスワード管理に置き、2 人以上が取り出せるようにする。
   - ops-pc の PC のディスクのパスフレーズ、事業者のコンソールのパスワード、Cloudflare と Slack の管理の権限も、1 人だけが持つ形にしない。
   - 環境ごとに、別の KEK・別のパスフレーズにする（検証の環境の KEK を商用に使わない）。
-  - 鍵を足したとき（aka-radius の仮名の鍵）と KEK を入れ替えたときに、写しを取り直す担当を決める。
+  - 鍵を足したとき（aka-radius の仮名の鍵と CUI の鍵）と KEK を入れ替えたときに、写しを取り直す担当を決める。
 
 ## 13. VPS を 1 台失ったとき
 
@@ -704,7 +757,7 @@ shred -u *.kek   # 3 つとも「復号できた」と出てから
 
 | 失ったノード | 戻し方 | 失われるもの |
 |---|---|---|
-| データ面 | KEK を置き、各運用ガイドの戻し方で Valkey（aka-radius・aka-vecgen）を戻す。ファイルの写し（`sources/`、証明書、ピン）を戻す。仮名か高速再認証を使っていれば（§8.8）、保管した写しから仮名の鍵のファイルを `pseudonym/keys` に戻す（持ち主と権限は aka-radius の運用ガイド 13.2 の 2。`.env` が `RADIUS_IDENTITY_ISSUE` を `none` 以外にしたまま鍵のファイルがないと、auth は起動しない）。aka-provisioner の登録簿のフィンガープリントは、証明書を戻せば変わらない。SQN は再同期で戻る（概要 §15） | 最後のバックアップの後の加入者の変更（aka-ossbss の突き合わせが台帳に合わせて直す。鍵は一括投入をし直す）、利用の集計とセッション、写しの後の高速再認証の文脈（次の認証がフル認証になるだけ）。仮名の鍵の写しも失っていれば §12 の「失ったとき」 |
+| データ面 | KEK を置き、各運用ガイドの戻し方で Valkey（aka-radius・aka-vecgen）を戻す。ファイルの写し（`sources/`、証明書、ピン）を戻す。仮名か高速再認証を使っていれば（§8.8）、保管した写しから仮名の鍵のファイルを `pseudonym/keys` に戻す（持ち主と権限は aka-radius の運用ガイド 13.2 の 2。`.env` が `RADIUS_IDENTITY_ISSUE` を `none` 以外にしたまま鍵のファイルがないと、auth は起動しない）。CUI を使っていれば（§8.10）、CUI の鍵のファイルも写しから `cui/keys` に戻す（なくても起動するが、回転の値を返さず、前に返した値を戻せない）。aka-provisioner の登録簿のフィンガープリントは、証明書を戻せば変わらない。SQN は再同期で戻る（概要 §15） | 最後のバックアップの後の加入者の変更（aka-ossbss の突き合わせが台帳に合わせて直す。鍵は一括投入をし直す）、利用の集計とセッション、写しの後の高速再認証の文脈（次の認証がフル認証になるだけ）。仮名の鍵の写しも失っていれば §12 の「失ったとき」 |
 | 管理面 | KEK を置き、aka-ossbss の DB（`restore-db.sh`。戻した後の手順は aka-ossbss の運用ガイド 11 章）、radsec-ca の DB、aka-provisioner のファイル。Tunnel のトークンを置く | 最後のバックアップの後の画面の操作、発行した証明書の記録（エッジにある証明書は動き続ける） |
 | エッジ | radsec-edge の運用ガイド 10.8（`data` を戻すか、失ったまま中央から作り直す）。新しい公開のアドレスを DNS の A レコードに書く（ユーザー） | 戻す間、そのエッジの AP はもう 1 台につなぐ |
 | 監視 | §9 を置き直す | 監視の 30 日の記録（ログとバックアップは ops-pc にある） |
@@ -738,3 +791,4 @@ aka-ossbss の運用ガイド 14.3 の順に、本書の手順を当てる。
 - v1.5.0（2026-12-26〜27。検証の環境）: 顧客の入口を §8.9 の形で開いた（ハッシュの値を起動のログで合わせ、`verify/login/` の通しの 54 項目が通り、実物の端末でパスワードと確認コードの登録とログインができた）。その中で、公開ホスト名を別の Tunnel へ付け替えたときに DNS のレコードが消えていたこと、レコードがない間に名前を引いたために「名前なし」の答えが手前のリゾルバーに最長 30 分残ったこと、ゾーンのメールアドレスの難読化が画面の HTML の中のメールアドレスを書き換えていたことが分かり、deployment-console.md §4 に書いた。aka-ossbss だけの入れ替え（§8.6）を 3 回行った。貸し出す Box 2 台で Box の手順書を通した（box-guide.md 11 章）。
 - v1.5.0 で、本書を、環境を新しく立てる読み手に向けて直した（§0、§8.9、§11.3、§12 の保管先と担当）。**この形で新しい環境を最初から通すことは、まだ行っていない**（商用の環境を立てるときが最初になる。通して分かったことで直す）。WireGuard の範囲を既定から変えた `inventory.env` は、描き出しが通ることだけを手元で確かめた（ノードには当てていない）。
 - v1.5.1（2026-12-29。検証の環境。概要 §18.20）: §8.6 のとおりに管理面の aka-ossbss を入れ替え、DNS のレコードの登録の確かめが、コンテナから権威サーバーに直接届いて動くことを確かめた（44 件で約 0.1 秒）。試しのテナントで、レコードを登録した直後の「今すぐ確かめる」で一致に変わった（§8.5 の手順）。
+- v1.6.0（2026-12-30〜2027-01-01。検証の環境。概要 §18.21）: §8.7 の形でデータ面の aka-radius を入れ替え（作り直しは 7 秒）、§8.10 のとおりに CUI の鍵を作って `SIGHUP` で読ませ（3 つのコンテナに `CUI_KEYS_RELOADED`、`/status` の `cuiKeyCount` が 1）、管理面の aka-provisioner（7 秒）と aka-ossbss（6 秒）を §8.6 の形で入れ替えた。どの段でも外形監視は途切れなかった。`RADIUS_CUI` を `always` にして戻す作り直し（auth だけ。7 秒）も行った。CUI を求める実機の AP での確かめは `verify/reauth/vps/README.md`、実物の画面での確かめは概要 §18.21。アプリの数の CUI の部品（§9.5）は、手元の Fluent Bit（作りものの行）と規則の試験で確かめた。前の版へ戻す流れは通していない。
