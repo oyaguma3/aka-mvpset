@@ -171,6 +171,39 @@ tests:
           - labels: 'aka:auth_reject:rate5m'
             value: 0.1
 
+  # 記録の規則: 成功の行に Chargeable-User-Identity の種類（cui_kind。v1.6.0 から）のラベルが付いても、成功は種類をまたいで足す。
+  # ダッシュボードのパネルの式（種類別）も確かめる。
+  - interval: 30s
+    input_series:
+      - series: 'aka_auth_log_events_total{event_id="AUTH_SUCCESS",level="INFO",cui_kind="none"}'
+        values: '0+30x20'
+      - series: 'aka_auth_log_events_total{event_id="AUTH_SUCCESS",level="INFO",cui_kind="rotate"}'
+        values: '0+60x20'
+      - series: 'aka_auth_log_events_total{event_id="REAUTH_SUCCESS",level="INFO",cui_kind="rotate"}'
+        values: '0+30x20'
+      - series: 'aka_auth_log_events_total{event_id="REAUTH_SUCCESS",level="INFO",cui_kind="fixed"}'
+        values: '0+15x20'
+    promql_expr_test:
+      - expr: aka:auth_success:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'aka:auth_success:rate5m'
+            value: 3
+      - expr: aka:reauth_success:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'aka:reauth_success:rate5m'
+            value: 1.5
+      - expr: sum by (cui_kind) (rate(aka_auth_log_events_total{event_id=~"AUTH_SUCCESS|REAUTH_SUCCESS",cui_kind!=""}[5m]))
+        eval_time: 10m
+        exp_samples:
+          - labels: '{cui_kind="none"}'
+            value: 1
+          - labels: '{cui_kind="rotate"}'
+            value: 3
+          - labels: '{cui_kind="fixed"}'
+            value: 0.5
+
   # 記録の規則: 拒否が 1 件もないときは、成功を数えていれば 0。高速再認証が 1 件もないときも 0。
   - interval: 30s
     input_series:

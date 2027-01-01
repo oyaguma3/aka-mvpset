@@ -519,6 +519,65 @@
           "refId": "A"
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "CUI を返した認証（種類別、1 秒あたり。none は返さなかった成功）",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 64
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (cui_kind) (rate(aka_auth_log_events_total{event_id=~\"AUTH_SUCCESS|REAUTH_SUCCESS\",cui_kind!=\"\"}[5m]))",
+          "legendFormat": "{{cui_kind}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "CUI の鍵の読み込みと誤り（数え始めてからの累計）",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 64
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (event_id, level) (aka_auth_log_events_total{event_id=~\"CUI_KEYS_.+|CUI_ISSUE_ERR\"})",
+          "legendFormat": "auth {{event_id}} {{level}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (event_id, level) (aka_acct_log_events_total{event_id=~\"CUI_KEYS_.+|ACCT_CUI_.+\"})",
+          "legendFormat": "acct {{event_id}} {{level}}",
+          "refId": "B"
+        }
+      ]
     }
   ]
 }
