@@ -1193,7 +1193,7 @@ Access-Accept に Chargeable-User-Identity（CUI。RFC 4372）を返せるよう
   - 幅の狭い画面（1366 px）で、セッションの一覧の表が少し横にはみ出す（横のスクロールで読める）。
   - 所属のテナントの付け替えで結果が分からなかった後に、同じ画面から送り直すと「送信の内容が前回と違います」と出ることがある（前の変更が届いていて、CUI が回転に戻っているため。画面を開き直すと進む）。
   - CUI の鍵の読み込みの失敗と、CUI を返せなかったことには、警告を付けていない（ダッシュボードで見る）。
-- タグとリリース: タグの後に書く。
+- タグとリリース（2027-01-02）: aka-ossbss `754df4f`（設計概要の状態の行と、検証の環境で確かめたこと。コードは前の候補 `ce3fc4e` と同じ）と本リポジトリ `d6ead5e`（この節までの文書と `versions.env`）の後、7 つのリポジトリに注釈つきタグ `mvpset-v1.6.0` を付けた（aka-radius は main `ab4e3f2`、aka-provisioner は `3979689`。aka-vecgen `ead04b1`・radsec-edge `eccfe6d`・radsec-ca `1509373` は v1.4.0 から同じコミット）。タグのコミットで各リポジトリの CI・govulncheck・conformance が成功した（aka-radius の CI はタグでは動かないので、同じコミットの main の実行を使った）。タグの push で動いた `build-images`（run `53291544399`）の束（artifact `mvpset-images-mvpset-v1.6.0-d6ead5e`。2027-04-02 まで）を取り、`sha256sum -c` で 12 個とも確かめた（aka-vecgen・radsec-edge・radsec-ca のソースと試験の道具は v1.5.1 の束と同じ）。本リポジトリにリリース `mvpset-v1.6.0` を公開した（変更、上げると変わること、確かめたこと、組み合わせ、CI の実行、イメージの ID と SHA-256、入れ方と上げ方、既知の制約）。検証の環境は、データ面が aka-radius `ab4e3f2`、管理面が aka-provisioner `3979689` と、aka-ossbss の候補の版 `ce3fc4e` のイメージのまま動かしている（タグの版との差は文書だけ。束をエッジに入れると全テナントの反映し直しが要るので、入れ替えていない）。
 
 ## 19. 未決・計測待ち
 
